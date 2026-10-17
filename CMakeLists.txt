@@ -9,4 +9,6 @@ add_executable(IFJ26
         scanner.c
         scanner.h
         str_manage.c
-        str_manage.h)
+        str_manage.h
+        parser.c
+        parser.h)
