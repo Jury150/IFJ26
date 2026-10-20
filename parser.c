@@ -5,20 +5,19 @@
 #include "parser.h"
 #include "scanner.h"
 
-void parser_init(Parser* parser, Scanner* scanner) {
-    parser->scanner = scanner;
-    strInit(&parser->s);
-    parser->current_token = get_token(scanner, &parser->s);
-}
-
-int parse_program(Parser* parser) {
-    while (parser->current_token != T_EOF) {
-        if (parser->current_token == T_ERROR || T_INTERNAL_ERROR) {
-            return 1;
-        }
-
-        parser->current_token = get_token(parser->scanner, &parser->s);
+Parser* parser_init(Token* tokens, int token_count) {
+    Parser* parser = (Parser*) malloc(sizeof(Parser));
+    if (parser == NULL) {
+        return NULL;
     }
 
-    return 0;
+    parser->tokens = tokens;
+    parser->token_count = token_count;
+    parser->current = 0;
+
+    return parser;
+}
+
+void parser_free(Parser* parser) {
+    free(parser);
 }
