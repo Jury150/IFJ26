@@ -41,6 +41,7 @@ typedef struct {
     bool pending_space;
     bool has_pushback;
     int pushback;
+    int token_count;
     ScannerTokenInfo token;
 } Scanner;
 
@@ -55,7 +56,7 @@ typedef enum {
     T_LEFT_BEAK,
     T_COLON,
     T_SEMICOLON,
-    T_COMA,
+    T_COMMA,
     T_RIGHT_BRACKET,
     T_LEFT_BRACKET,
     T_MINUS,

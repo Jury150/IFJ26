@@ -8,12 +8,9 @@
 #include "scanner.h"
 
 typedef struct {
-    Token* tokens;
-    int token_count;
+    Scanner* scanner;
     int current;
+    Token* tokens;
 } Parser;
-
-Parser* parser_init(Token* tokens, int token_count);
-void parser_free(Parser* parser);
 
 #endif //IFJ26_PARSER_H
