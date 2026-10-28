@@ -9,8 +9,11 @@
 
 typedef struct {
     Scanner* scanner;
-    int current;
-    Token* tokens;
+    Token current_token;
+    Token previous_token;
+    String token_attribute;
 } Parser;
+
+typedef char* Expr;
 
 #endif //IFJ26_PARSER_H
