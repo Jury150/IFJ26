@@ -15,10 +15,9 @@ typedef struct {
 } Parser;
 
 typedef char* Expr;
-static int parser_init(Parser* parser, Scanner* scanner, String* attribute);
-static Token consume(Parser* parser);
-static bool check(const Parser* parser, Token expected_token);
-static bool match(Parser* parser, Token expected_token);
-static int expect(Parser *parser, Token expected_token);
+
+int parser_init(Parser* parser, Scanner* scanner, String* attribute);
+int parse_prolog(Parser* parser);
+int parse_variable_definition(Parser* parser);
 
 #endif //IFJ26_PARSER_H

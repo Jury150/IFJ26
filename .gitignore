@@ -1,4 +1,5 @@
 cmake-build-*/
 .idea/
 ifj
+tests/test_parser_prolog
 /Zadání_projektu_IFJ_a_IAL_2026_2027.pdf

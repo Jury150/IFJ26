@@ -2,8 +2,10 @@ CC = gcc
 CFLAGS = -Wall -Wextra -Werror -std=c11
 TARGET = ifj
 SOURCES = main.c scanner.c parser.c str_manage.c
+TEST_TARGET = tests/test_parser_prolog
+TEST_SOURCES = tests/test_parser_prolog.c tests/test_utils.c scanner.c parser.c str_manage.c
 
-.PHONY: all run clean
+.PHONY: all run test clean
 
 all: $(TARGET)
 
@@ -13,5 +15,11 @@ $(TARGET): $(SOURCES) scanner.h parser.h str_manage.h
 run: $(TARGET)
 	./$(TARGET)
 
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
+
+$(TEST_TARGET): $(TEST_SOURCES) scanner.h parser.h str_manage.h
+	$(CC) $(CFLAGS) $(TEST_SOURCES) -o $(TEST_TARGET)
+
 clean:
-	rm -f $(TARGET)
+	rm -f $(TARGET) $(TEST_TARGET)
