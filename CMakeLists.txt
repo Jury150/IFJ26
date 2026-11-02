@@ -12,4 +12,5 @@ add_executable(IFJ26
         str_manage.h
         parser.c
         parser.h
-        main.c)
+        expressions.c
+        expressions.h)
