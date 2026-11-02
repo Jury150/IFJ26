@@ -1,28 +1,28 @@
 #define PSA_SIZE 15
 
 typedef enum {
-    L, // <
-    R, // >
-    E, // =
-    F // forbidden
+    S, // < SHIFT
+    R, // > REDUCE
+    E, // = EQUAL
+    F // ERROR
 } Sign;
 
 int precedence_table[PSA_SIZE][PSA_SIZE] = {
     /*          u- *  /  +  -  <  <= >  => == != (  )  $  i */
-    /* "u-" */ {L, R, R, R, R, R, R, R, R, R, R, L, R, R, L},
-    /* "*" */  {L, R, R, R, R, R, R, R, R, R, R, L, R, R, L},
-    /* "/" */  {L, R, R, R, R, R, R, R, R, R, R, L, R, R, L},
-    /* "+" */  {L, L, L, R, R, R, R, R, R, R, R, L, R, R, L},
-    /* "-" */  {L, L, L, R, R, R, R, R, R, R, R, L, R, R, L},
-    /* "<" */  {L, L, L, L, L, F, F, F, F, F, F, L, R, R, L},
-    /* "<=" */ {L, L, L, L, L, F, F, F, F, F, F, L, R, R, L},
-    /* ">" */  {L, L, L, L, L, F, F, F, F, F, F, L, R, R, L},
-    /* "=>" */ {L, L, L, L, L, F, F, F, F, F, F, L, R, R, L},
-    /* "==" */ {L, L, L, L, L, F, F, F, F, F, F, L, R, R, R},
-    /* "!=" */ {L, L, L, L, L, F, F, F, F, F, F, L, R, R, L},
-    /* "(" */  {L, L, L, L, L, F, L, L, L, L, L, L, E, F, L},
+    /* "u-" */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "*" */  {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "/" */  {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "+" */  {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "-" */  {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "<" */  {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+    /* "<=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+    /* ">" */  {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+    /* "=>" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+    /* "==" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, R},
+    /* "!=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+    /* "(" */  {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
     /* ")" */  {F, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
-    /* "$" */  {L, L, L, L, L, F, L, L, L, L, L, L, F, F, L},
+    /* "$" */  {S, S, S, S, S, F, S, S, S, S, S, S, F, F, S},
     /* "i" */  {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}
 };
 
