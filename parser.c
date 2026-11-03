@@ -6,13 +6,27 @@
 #include "scanner.h"
 
 /*
- * 1. expression
-   2. equality: ==, !=
-   3. comparison: <=, <, =>, >
-   4. term: +, -
-   5. factor: *, /
-   6. unary: -
-   7. primary, bool
+ * PRAVIDLA GRAMATIKY
+ * {} = volitelne
+ * PROGRAM        	:: PROLOG, {FUNDEF}, MAINFUN, {FUNDEF}
+ * PROLOG         	:: KW_IMPORT, "ifj26.*", T_EOL
+ * MAINFUN        	:: "@main", {EOL}, FUNDEF
+ * FUNDEF         	:: KW_DEF, T_IDENTIFICATOR, T_LEFTBRACKET, {PARAMS}, T_RIGHTBRACKET, T_COLON, TYPE, T_EQUAL, (T_EOL, BLOCK) | (EXPR | FUNCALL)
+ * BLOCK          	:: STATEMENT, NEXT_STATEMENT, T_EOL
+ * STATEMENT      	:: VAR | VAL | FUNCALL | KW_RETURN | IF | WHILE | ASSIGN | EXPR
+ * NEXT_STATEMENT 	:: STATEMENT, NEXT_STATEMENT | eps
+ * FUNCALL        	:: ID, T_LEFTBRACKET, ARGS, T_RIGHTBRACKET
+ * TYPE		        :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
+ * PARAMS		    :: eps | T_IDENTIFICATOR, T_COLON, TYPE, {NEXT_PARAMS}
+ * NEXT_PARAMS	    :: (T_COMMA, T_IDENTIFICATOR, T_COLON, TYPE, NEXT_PARAMS) | eps
+ * ARGS		        :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
+ * NEXT_ARGS	    :: (T_COMMA, T_IDENTIFICATOR, NEXT_ARGS) | eps
+ * IF		        :: KW_IF, EXPR, KW_THEN, T_EOL, BLOCK, KW_ELSE, T_EOL, BLOCK
+ * WHILE		    :: KW_WHILE, EXPR, KW_DO, T_EOL, BLOCK
+ * ASSIGN		    :: T_IDENTIFICATOR, T_EQUAL, EXPR | FUNCALL
+ * VAR		        :: KW_VAR, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
+ * VAL		        :: KW_VAL, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
+ * EXPR		        :: PSA
  */
 
 int parser_init(Parser* parser, Scanner* scanner, String* attribute) {
@@ -20,7 +34,7 @@ int parser_init(Parser* parser, Scanner* scanner, String* attribute) {
     parser->token_attribute = *attribute;
     parser->previous_token = T_ERROR;
     parser->current_token = (Token)get_token(scanner, attribute);
-    
+
     return parser->current_token == T_INTERNAL_ERROR ? 1 : 0;
 }
 
@@ -91,5 +105,3 @@ int parse_prolog(Parser* parser) {
 
     return 0;
 }
-
-
