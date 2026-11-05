@@ -17,7 +17,11 @@ typedef struct {
 typedef char* Expr;
 
 int parser_init(Parser* parser, Scanner* scanner, String* attribute);
+int parse_program(Parser* parser);
 int parse_prolog(Parser* parser);
-int parse_variable_definition(Parser* parser);
+int parse_type(Parser* parser);
+int parse_params(Parser* parser);
+int parse_args(Parser* parser);
+int parse_funcall(Parser* parser);
 
 #endif //IFJ26_PARSER_H
