@@ -9,18 +9,16 @@
  * PRAVIDLA GRAMATIKY
  * {} = volitelne
  * PROGRAM        	:: PROLOG, {FUNDEF}, MAINFUN, {FUNDEF}
- * PROLOG         	:: KW_IMPORT, "ifj26.*", T_EOL
- * MAINFUN        	:: "@main", {EOL}, FUNDEF
- * FUNDEF         	:: KW_DEF, T_IDENTIFICATOR, T_LEFTBRACKET, {PARAMS}, T_RIGHTBRACKET, T_COLON, TYPE, T_EQUAL, (T_EOL, BLOCK) | (EXPR | FUNCALL)
+ ✓ PROLOG           :: KW_IMPORT, "ifj26.*", T_EOL
+ * MAINFUN        	:: "@main", {EOL}, KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, T_EOL, BLOCK
+ * FUNDEF         	:: KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, {PARAMS}, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, ((T_EOL, BLOCK) | EXPR | FUNCALL)
  * BLOCK          	:: STATEMENT, NEXT_STATEMENT, T_EOL
  * STATEMENT      	:: VAR | VAL | FUNCALL | KW_RETURN | IF | WHILE | ASSIGN | EXPR
  * NEXT_STATEMENT 	:: STATEMENT, NEXT_STATEMENT | eps
- * FUNCALL        	:: ID, T_LEFTBRACKET, ARGS, T_RIGHTBRACKET
- * TYPE		        :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
- * PARAMS		    :: eps | T_IDENTIFICATOR, T_COLON, TYPE, {NEXT_PARAMS}
- * NEXT_PARAMS	    :: (T_COMMA, T_IDENTIFICATOR, T_COLON, TYPE, NEXT_PARAMS) | eps
- * ARGS		        :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
- * NEXT_ARGS	    :: (T_COMMA, T_IDENTIFICATOR, NEXT_ARGS) | eps
+ ✓ FUNCALL        	:: T_IDENTIFICATOR, T_LEFT_BRACKET, ARGS, T_RIGHT_BRACKET
+ ✓ TYPE		        :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
+ ✓ PARAMS		    :: eps | (T_IDENTIFICATOR, T_COLON, TYPE), {NEXT_PARAMS}
+ ✓ ARGS		        :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
  * IF		        :: KW_IF, EXPR, KW_THEN, T_EOL, BLOCK, KW_ELSE, T_EOL, BLOCK
  * WHILE		    :: KW_WHILE, EXPR, KW_DO, T_EOL, BLOCK
  * ASSIGN		    :: T_IDENTIFICATOR, T_EQUAL, EXPR | FUNCALL
@@ -76,15 +74,137 @@ static int expect(Parser* parser, Token expected_token) {
     return 0;
 }
 
-/**
- * Spracuje povinny prolog: import ifj26.*
- *
- * Po uspesnom navrate je aktualnym tokenom prvy token za prologom, pripadne T_EOF.
- *
- * @return 0 pri uspechu, 2 pri syntaktickej chybe.
- */
+int parse_args(Parser* parser) {
+    if (check(parser, T_RIGHT_BRACKET)) {
+        return 0;
+    }
+
+    while (1) {
+        if (expect(parser, T_IDENTIFICATOR) != 0) {
+            return 2;
+        }
+
+        if (!match(parser, T_COMMA)) {
+            break;
+        }
+    }
+
+    return 0;
+}
+
+int parse_funcall(Parser* parser) {
+    if (expect(parser, T_IDENTIFICATOR) != 0 ||
+        expect(parser, T_LEFT_BRACKET) != 0 ||
+        expect(parser, parse_args(parser)) != 0 ||
+        expect(parser, T_RIGHT_BRACKET) != 0) {
+            return 2;
+        }
+
+    return 0;
+}
+
+int parse_type(Parser* parser) {
+    switch (parser->current_token) {
+        case KW_DOUBLE:
+        case KW_INT:
+        case KW_UNIT:
+        case KW_STRING:
+            consume(parser);
+            return 0;
+        default:
+            return 2;
+    }
+}
+
+int parse_params(Parser* parser) {
+    if (check(parser, T_RIGHT_BRACKET)) {
+        return 0;
+    }
+
+    while (1) {
+        if (expect(parser, T_IDENTIFICATOR) != 0 ||
+            expect(parser, T_COLON) != 0 ||
+            parse_type(parser) != 0) {
+                return 2;
+            }
+
+        if (!match(parser, T_COMMA)) {
+            break;
+        }
+    }
+
+    return 0;
+}
+
+int parse_block(Parser* parser) {
+    // TODO
+
+    return 0;
+}
+
+int parse_fundef(Parser* parser) {
+    if (expect(parser, KW_DEF) != 0 ||
+        expect(parser, T_IDENTIFICATOR) != 0 ||
+        expect(parser, T_LEFT_BRACKET) != 0) {
+        return 2;
+    }
+
+    parse_params(parser);
+
+    if (expect(parser, T_RIGHT_BRACKET) != 0 ||
+        expect(parser, T_COLON != 0)) {
+            return 2;
+    }
+
+    parse_type(parser);
+
+    if (expect(parser, T_EQUAL) != 0) {
+        return 2;
+    }
+
+    if (match(parser, T_EOL)) {
+        parse_block(parser);
+    }
+
+    if (check(parser, T_IDENTIFICATOR)) {
+        parse_funcall(parser);
+    }
+
+    // TODO: parsovat vyrazy jednoriadkove
+
+    return 0;
+}
+
+int parse_mainfun(Parser* parser) {
+    if (expect(parser, T_SIGN) != 0 ||
+        expect(parser, KW_MAIN) != 0) {
+        return 2;
+    }
+
+    match(parser, T_EOL);
+
+    if (expect(parser, KW_DEF) != 0 ||
+        expect(parser, T_IDENTIFICATOR) != 0 ||
+        expect(parser, T_LEFT_BRACKET) != 0 ||
+        expect(parser, T_RIGHT_BRACKET) != 0) {
+        return 2;
+    }
+
+    parse_type(parser);
+
+    if (expect(parser, T_COLON) != 0 ||
+        expect(parser, T_EQUAL) != 0 ||
+        expect(parser, T_EOL) != 0) {
+        return 2;
+    }
+
+    parse_block(parser);
+
+    return 0;
+}
+
 int parse_prolog(Parser* parser) {
-    if (!match(parser, KW_IMPORT)) {
+    if (expect(parser, KW_IMPORT) != 0) {
         return 2;
     }
 
@@ -99,9 +219,26 @@ int parse_prolog(Parser* parser) {
         return 2;
     }
 
-    if (!match(parser, T_EOL) && !check(parser, T_EOF)) {
+    if (expect(parser, T_EOL) != 0) {
         return 2;
     }
 
     return 0;
+}
+
+int parse_program(Parser* parser) {
+    parse_prolog(parser);
+
+    if (check(parser, KW_DEF)) {
+        parse_fundef(parser);
+    }
+
+    parse_mainfun(parser);
+
+    if (check(parser, KW_DEF)) {
+        parse_fundef(parser);
+    }
+
+    return 0;
+
 }
