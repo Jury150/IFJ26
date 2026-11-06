@@ -15,7 +15,8 @@ typedef struct {
 } Parser;
 
 typedef char* Expr;
-
+Token consume(Parser *parser);
+bool check(const Parser *parser, Token token);
 int parser_init(Parser* parser, Scanner* scanner, String* attribute);
 int parse_program(Parser* parser);
 int parse_prolog(Parser* parser);
