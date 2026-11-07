@@ -175,7 +175,7 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
         } // ak prve nieje neterminal
 
         // unarne minus E -> E
-        if (n >= 2 && !items[n - 2].is_expression && items[n - 2].terminal == UNARY_MINUS) { //ak druhe nieje neterminal ale je tam unarne minus za E
+        if (n >= 2 && !items[n - 2].is_expression && items[n - 2].terminal == UNARY_MINUS) { // ak druhe nieje neterminal ale je tam unarne minus za E
             stack->length -= 2;
             return stack_push(stack, expression_item());
         }
@@ -213,7 +213,7 @@ int parse_expression(Parser *parser) { // telo parsera
     }
 
     while (true) {
-        if (check(parser, T_EOL) && stack_has_open_parenthesis(&stack)) { //kontrola konca riadku a neuzavretej zatvorky
+        if (check(parser, T_EOL) && stack_has_open_parenthesis(&stack)) { // kontrola konca riadku a neuzavretej zatvorky
             consume(parser);
             continue; // ak ano spapa (mnam mnam) koniec riadka a ide dalej
         }
