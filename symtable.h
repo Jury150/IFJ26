@@ -31,10 +31,12 @@ typedef struct {
 
 //uchovava poradie typov parametrov a navratovy typ
 //nazvy parametrov budu v lokalnom rozsahu funkcie
+//explicitne uvedeny navratovy typ
 typedef struct {
     DataType *param_types;
     size_t param_count;
     DataType return_type;
+    bool has_explicit_return_type;
 } FunctionInfo;
 
 //kind -> vieme ktoru cast pouzivat

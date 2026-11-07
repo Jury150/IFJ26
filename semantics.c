@@ -1,1 +1,356 @@
 #include "semantics.h"
+#include <stdint.h>
+
+//prevedenie tokenu z lexikalnej na semanticky typ
+DataType semantic_type_from_token(Token token){
+    switch (token){
+        case KW_INT:
+        case T_NUMBER:
+        case T_ZERO:
+            return TYPE_INT;
+        
+        case KW_DOUBLE:
+        case T_DOUBLE:
+            return TYPE_DOUBLE;
+
+        case KW_STRING:
+        case T_STRING:
+        case T_LONG_STRING:
+            return TYPE_STRING;
+
+        case KW_UNIT:
+            return TYPE_UNIT;
+
+        default:
+            return TYPE_UNKNOWN;
+    }
+}
+
+//expected -> typ ktory ocakavame
+//actual -> typ ktory mame
+bool semantic_type_compatible(DataType expected, DataType actual){
+    if (expected == TYPE_UNKNOWN || actual == TYPE_UNKNOWN){
+        return false;
+    }
+
+    if (expected == actual){
+        return true;
+    }
+
+    return expected == TYPE_DOUBLE && actual == TYPE_INT;
+}
+
+//overi ze mame otvoreny rozsah
+//odmietne rovnake meno v aktualnom rozsahu
+//deklarovany typ chyba -> prevezme typ pravej strany
+//kontrola kompatibility
+//po uspesnych kontrolach vlozi premennu
+//0 -> uspech
+//4 -> nepovolena redefinicia
+//6 -> nekompatibilny / neodvoditelny typ
+//99 -> interna chyba (zlyhanie alokacie)
+int semantic_declare_variable(ScopeStack *stack, const char *name, DataType declared_type, DataType value_type, bool is_mutable){
+    if (stack->top == NULL){
+        return 99;
+    }
+
+    if (scope_find_current(stack, name) != NULL){
+        return 4;
+    }
+
+    DataType type = declared_type;
+
+    if (type == TYPE_UNKNOWN){
+        type = value_type;
+    }
+
+    if (!semantic_type_compatible(type, value_type)){
+        return 6;
+    }
+
+    SymtableResult result = scope_insert(stack, name, SYMBOL_VARIABLE);
+
+    if (result == SYMTABLE_EXISTS){
+        return 4;
+    }
+
+    if (result != SYMTABLE_OK){
+        return 99;
+    }
+
+    Symbol *symbol = scope_find_current(stack, name);
+    symbol->data.variable.type = type;
+    symbol->data.variable.is_mutable = is_mutable;
+
+    return 0;
+}
+
+//kontrola priradenia do existujucej premennej
+//0 -> priradenie povolene
+//3 -> meno neexistuje
+//6 -> meno oznacuje funkciu alebo typ hodnoty nesedi
+//7 -> pokus o zapis do 'val' alebo parametra
+//99 -> chyba otvoreny rozsah
+int semantic_check_assignment(const ScopeStack *stack, const char *name, DataType value_type){
+    if (stack->top == NULL){
+        return 99;
+    }
+
+    Symbol *symbol = scope_find(stack, name);
+
+    if (symbol == NULL){
+        return 3;
+    }
+
+    if (symbol->kind != SYMBOL_VARIABLE){
+        return 6;
+    }
+
+    if (!symbol->data.variable.is_mutable){
+        return 7;
+    }
+
+    if (!semantic_type_compatible(symbol->data.variable.type, value_type)){
+        return 6;
+    }
+
+    return 0;
+}
+
+//zistenie typu pouzitej premennej
+//return -> vracia uspech / chybovy kod
+//type_out -> zapise najdeny typ
+int semantic_get_variable_type(const ScopeStack *stack, const char *name, DataType *type_out){
+    *type_out = TYPE_UNKNOWN;
+
+    if (stack->top == NULL){
+        return 99;
+    }
+
+    Symbol *symbol = scope_find(stack, name);
+
+    if (symbol == NULL){
+        return 3;
+    }
+
+    if (symbol->kind != SYMBOL_VARIABLE){
+        return 6;
+    }
+
+    if (symbol->data.variable.type == TYPE_UNKNOWN){
+        return 6;
+    }
+
+    *type_out = symbol->data.variable.type;
+
+    return 0;
+}
+
+//kontrola deklarovania funkcii
+//0 -> funkcia uspesne ulozena
+//4 -> v aktualnom rozsahu uz existuje symbol s rovnakym nazvom
+//99 -> interna chyba
+int semantic_declare_function(ScopeStack *stack, const char *name, DataType return_type){
+    if (stack->top == NULL){
+        return 99;
+    }
+
+    SymtableResult result = scope_insert(stack, name, SYMBOL_FUNCTION);
+
+    if (result == SYMTABLE_EXISTS){
+        return 4;
+    }
+
+    if (result != SYMTABLE_OK){
+        return 99;
+    }
+
+    Symbol *symbol = scope_find_current(stack, name);
+    symbol->data.function.return_type = return_type;
+    symbol->data.function.has_explicit_return_type =
+        return_type != TYPE_UNKNOWN;
+
+    return 0;
+}
+
+//overime ze sme dostali symbol funkcie / inak 99
+//info -> ukazuje priamo na udaje funkcie ulozenej v symbole
+//3. if kontrola -> zabrani preteceniu pri vypocte velkosti alokacie
+//realloc -> zvacsi pole o jeden typ
+//novy typ zapiseme na koniec a aktualizujeme pocet parametrov
+//0 -> typ parametra sa uspesne pridal do signatury funkcie
+//6 -> TYPE_UNKNOWN, t.j. nemame platny urceny typ
+//99 -> interna chyba
+int semantic_add_parameter(Symbol *function, DataType type){
+    if (function == NULL){
+        return 99;
+    }
+
+    if (type == TYPE_UNKNOWN){
+        return 6;
+    }
+
+    FunctionInfo *info = &function->data.function;
+
+    if (info->param_count >= SIZE_MAX / sizeof *info->param_types){
+        return 99;
+    }
+
+    size_t new_count = info->param_count + 1;
+
+    DataType *new_types = realloc(info->param_types, new_count * sizeof *new_types);
+
+    if (new_types == NULL){
+        return 99;
+    }
+
+    new_types[info->param_count] = type;
+    info->param_types = new_types;
+    info->param_count = new_count;
+
+    return 0;
+}
+
+//kontrola volania funkcie
+//ci existuje a ci dostala spravny pocet 
+//a typy argumentov
+//0 -> funckia existuje a argumenty vyhovuju
+//3 -> meno neexistuje
+//5 -> nespravny pocet alebo typ argumentov
+//6 -> najdene meno oznacuje premennu ktoru sa pokusame volat
+//99 -> interna chyba
+int semantic_check_call(const ScopeStack *stack, const char *name, const DataType *arg_types, size_t arg_count){
+    if (stack->top == NULL){
+        return 99;
+    }
+
+    if (arg_count > 0 && arg_types == NULL){
+        return 99;
+    }
+
+    Symbol *symbol = scope_find(stack, name);
+
+    if (symbol == NULL){
+        return 3;
+    }
+
+    if (symbol->kind != SYMBOL_FUNCTION){
+        return 6;
+    }
+
+    const FunctionInfo *info = &symbol->data.function;
+
+    if (arg_count != info->param_count){
+        return 5;
+    }
+
+    for (size_t i = 0; i < arg_count; i++){
+        if (!semantic_type_compatible(info->param_types[i], arg_types[i])){
+            return 5;
+        }
+    }
+
+    return 0;
+}
+
+//kontrola explicitneho return-u
+//function -> ukazuje na funkciu ktorej telo prave kontrolujeme
+//NULL -> mimo funkcie -> return nie je povoleny
+//0 -> navrat je povoleny
+//6 -> chyba explicitny navratovy typ / typ navratovej hodnoty nevyhovuje
+//10 -> return sa nachadza mimo funkcie
+//99 -> interna chyba
+int semantic_check_return(const Symbol *function, DataType value_type){
+    if (function == NULL){
+        return 10;
+    }
+
+    if (function->kind != SYMBOL_FUNCTION){
+        return 99;
+    }
+
+    const FunctionInfo *info = &function->data.function;
+
+    if (!info->has_explicit_return_type){
+        return 6;
+    }
+
+    if (value_type == TYPE_UNKNOWN){
+        return 6;
+    }
+
+    if (info->return_type == TYPE_UNIT){
+        return 0;
+    }
+
+    return semantic_type_compatible(info->return_type, value_type) ? 0 : 6;
+}
+
+//kontrola signatury '@main'
+//0 -> platna signatura
+//3 -> vstupna funkcia chyba
+//5 -> vstupna funkcia ma parametre
+//6 -> vysledny navratovy typ nie je 'Unit'
+//99 -> interna chyba
+int semantic_check_main(const Symbol *function){
+    if (function == NULL){
+        return 3;
+    }
+
+    if (function->kind != SYMBOL_FUNCTION){
+        return 99;
+    }
+
+    if (function->data.function.param_count != 0){
+        return 5;
+    }
+
+    if (function->data.function.return_type != TYPE_UNIT){
+        return 6;
+    }
+
+    return 0;
+}
+
+//vytvori globalny rozsah do ktoreho budeme registrovat funkcie
+//99 -> pri nedostatku pamate
+int semantic_init(SemanticContext *context){
+    scope_init(&context->scopes);
+    context->main_function = NULL;
+
+    if (!scope_push(&context->scopes)){
+        return 99;
+    }
+
+    return 0;
+}
+
+//uvolnenie rozsahu
+void semantic_free(SemanticContext *context){
+    context->main_function = NULL;
+    scope_free(&context->scopes);
+}
+
+//volam pri anotacii '@main'
+//prvu oznacenu funkciu si zapamata
+//4 -> pri dalsej anotacii
+//povodny ukazatel pri chybe nemeni
+int semantic_mark_main(SemanticContext *context, Symbol *function){
+    if (function == NULL || function->kind != SYMBOL_FUNCTION){
+        return 99;
+    }
+
+    if (context->main_function != NULL){
+        return 4;
+    }
+
+    context->main_function = function;
+
+    return 0;
+}
+
+//zavolame na konci ked uz pozname navratove typy
+//vyuzije kontrolu 'semantic_check_main'
+int semantic_finalize_main(const SemanticContext *context){
+    return semantic_check_main(context->main_function);
+}
