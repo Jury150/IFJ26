@@ -52,8 +52,7 @@ static const PrecedenceAction precedence_table [SIZE][SIZE] = {
     /* "i" */  {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}
 };
 
-typedef struct
-{
+typedef struct {
     bool is_expression;
     int terminal;
 } StackItem;
@@ -62,7 +61,7 @@ typedef struct {
     StackItem *items;
     size_t length;
     size_t capacity;
-}PrecedenceStack;
+} PrecedenceStack;
 
 static StackItem terminal_item(int terminal) { // vytvara terminal
     return (StackItem){.is_expression = false, .terminal = terminal};
@@ -97,9 +96,8 @@ static bool stack_push(PrecedenceStack *stack, StackItem item) {
 
 static int top_terminal(const PrecedenceStack *stack) {
     for (size_t i = stack->length; i > 0; i--) {
-        if (!stack->items[i - 1].is_expression) // ak item nie je neterminal
-        {
-         return stack->items[i - 1].terminal;
+        if (!stack->items[i - 1].is_expression) {  // ak item nie je neterminal
+            return stack->items[i - 1].terminal;
         }
     }
     return -1;
@@ -142,7 +140,7 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
             return false;
     }
  }
-    static bool reduce_stack(PrecedenceStack *stack) { //pravidla redukovania
+    static bool reduce_stack(PrecedenceStack *stack) { // pravidla redukovania
         size_t n = stack->length;
         if (n <= 1) return false;
 
