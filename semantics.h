@@ -14,9 +14,13 @@
 //spolocny stav jednej analyzy programu
 //scopes -> vlastni zasobnik rozsahov a ich symboly
 //main_function -> odkazuje na sybol funkcie oznacenej '@main'
+//current_function -> ktoru funkciu kontrolujeme
+//function_scope -> aky rozsah patri k jej telu
 typedef struct {
     ScopeStack scopes;
     Symbol *main_function;
+    Symbol *current_function;
+    Scope *function_scope;
 } SemanticContext;
 
 DataType semantic_type_from_token(Token token);
@@ -46,5 +50,23 @@ void semantic_free(SemanticContext *context);
 int semantic_mark_main(SemanticContext *context, Symbol *function);
 
 int semantic_finalize_main(const SemanticContext *context);
+
+int semantic_unary_type(Token op, DataType operand, DataType *type_out);
+
+int semantic_arithmetic_type(Token op, DataType left, DataType right, DataType *type_out);
+
+int semantic_comparison_type(Token op, DataType left, DataType right, DataType *type_out);
+
+int semantic_check_condition(DataType type);
+
+int semantic_declare_parameter(ScopeStack *stack, const char *name, DataType type);
+
+int semantic_register_builtins(ScopeStack *stack);
+
+int semantic_enter_function(SemanticContext *context, Symbol *function);
+
+int semantic_leave_function(SemanticContext *context);
+
+int semantic_check_body_result(Symbol *function, DataType result_type);
 
 #endif

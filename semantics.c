@@ -29,7 +29,7 @@ DataType semantic_type_from_token(Token token){
 //expected -> typ ktory ocakavame
 //actual -> typ ktory mame
 bool semantic_type_compatible(DataType expected, DataType actual){
-    if (expected == TYPE_UNKNOWN || actual == TYPE_UNKNOWN){
+    if (expected == TYPE_UNKNOWN || actual == TYPE_UNKNOWN || expected == TYPE_BOOL || actual == TYPE_BOOL){
         return false;
     }
 
@@ -155,6 +155,10 @@ int semantic_declare_function(ScopeStack *stack, const char *name, DataType retu
         return 99;
     }
 
+    if (return_type == TYPE_BOOL){
+        return 6;
+    }
+
     SymtableResult result = scope_insert(stack, name, SYMBOL_FUNCTION);
 
     if (result == SYMTABLE_EXISTS){
@@ -167,7 +171,7 @@ int semantic_declare_function(ScopeStack *stack, const char *name, DataType retu
 
     Symbol *symbol = scope_find_current(stack, name);
     symbol->data.function.return_type = return_type;
-    symbol->data.function.has_explicit_return_type =
+    symbol->data.function.has_explicit_return_type = 
         return_type != TYPE_UNKNOWN;
 
     return 0;
@@ -182,11 +186,15 @@ int semantic_declare_function(ScopeStack *stack, const char *name, DataType retu
 //6 -> TYPE_UNKNOWN, t.j. nemame platny urceny typ
 //99 -> interna chyba
 int semantic_add_parameter(Symbol *function, DataType type){
-    if (function == NULL){
+    if (function == NULL || function->kind != SYMBOL_FUNCTION){
         return 99;
     }
 
-    if (type == TYPE_UNKNOWN){
+    if (function->data.function.accepts_any_argument){
+        return 99;
+    }
+
+    if (type == TYPE_UNKNOWN || type == TYPE_BOOL){
         return 6;
     }
 
@@ -244,6 +252,20 @@ int semantic_check_call(const ScopeStack *stack, const char *name, const DataTyp
         return 5;
     }
 
+    if (info->accepts_any_argument){
+        if (info->param_count != 1){
+            return 99;
+        }
+
+        DataType type = arg_types[0];
+
+        if (type != TYPE_INT && type != TYPE_DOUBLE && type != TYPE_STRING && type != TYPE_UNIT){
+            return 5;
+        }
+
+        return 0;
+    }
+
     for (size_t i = 0; i < arg_count; i++){
         if (!semantic_type_compatible(info->param_types[i], arg_types[i])){
             return 5;
@@ -275,7 +297,7 @@ int semantic_check_return(const Symbol *function, DataType value_type){
         return 6;
     }
 
-    if (value_type == TYPE_UNKNOWN){
+    if (value_type == TYPE_UNKNOWN || value_type == TYPE_BOOL){
         return 6;
     }
 
@@ -317,9 +339,18 @@ int semantic_check_main(const Symbol *function){
 int semantic_init(SemanticContext *context){
     scope_init(&context->scopes);
     context->main_function = NULL;
+    context->current_function = NULL;
+    context->function_scope = NULL;
 
     if (!scope_push(&context->scopes)){
         return 99;
+    }
+
+    int result = semantic_register_builtins(&context->scopes);
+
+    if (result != 0){
+        semantic_free(context);
+        return result;
     }
 
     return 0;
@@ -328,6 +359,8 @@ int semantic_init(SemanticContext *context){
 //uvolnenie rozsahu
 void semantic_free(SemanticContext *context){
     context->main_function = NULL;
+    context->current_function = NULL;
+    context->function_scope = NULL;
     scope_free(&context->scopes);
 }
 
@@ -353,4 +386,281 @@ int semantic_mark_main(SemanticContext *context, Symbol *function){
 //vyuzije kontrolu 'semantic_check_main'
 int semantic_finalize_main(const SemanticContext *context){
     return semantic_check_main(context->main_function);
+}
+
+//pomocna funkcia
+//zistuje ci je typ ciselny
+//true -> pre INT / DOUBLE
+static bool semantic_is_numeric(DataType type){
+    return type == TYPE_INT || type == TYPE_DOUBLE;
+}
+
+//kontrola porovnavacich operatorov
+//'<, <=, >, >= -> prijimaju dve cisla alebo retazce
+//'==, !=' -> prijimaju hodnoty rovnakeho typu / cisla
+//0 -> uspech
+//6 -> nepovolene typy
+//99 -> interna chyba / nespravny operator / chybajuca vystupna adresa
+int semantic_comparison_type(Token op, DataType left, DataType right, DataType *type_out){
+    if (type_out == NULL){
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    bool equality = op == T_DOUBLE_EQUAL || op == T_NOT_EQUAL;
+    bool ordering = op == T_LEFT_BEAK || op == T_LEFT_BEAK_EQUAL || op == T_RIGHT_BEAK || op == T_RIGHT_BEAK_EQUAL;
+
+    if (!equality && !ordering){
+        return 99;
+    }
+
+    if (left == TYPE_UNKNOWN || right == TYPE_UNKNOWN || left == TYPE_BOOL || right == TYPE_BOOL){
+        return 6;
+    }
+
+    bool numbers = semantic_is_numeric(left) && semantic_is_numeric(right);
+    bool strings = left == TYPE_STRING && right == TYPE_STRING;
+
+    if (ordering){
+        if (!numbers && !strings){
+            return 6;
+        }
+    } else {
+        if (!numbers && left != right){
+            return 6;
+        }
+    }
+
+    *type_out = TYPE_BOOL;
+    
+    return 0;
+}
+
+//kontrola unarneho '-' / '+'
+//0 -> operacia povolena
+//6 -> typova chyba
+//99 -> interna chyba
+int semantic_unary_type(Token op, DataType operand, DataType *type_out){
+    if (type_out == NULL){
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (op != T_MINUS && op != T_PLUS){
+        return 99;
+    }
+
+    if (!semantic_is_numeric(operand)){
+        return 6;
+    }
+
+    *type_out = operand;
+
+    return 0;
+}
+
+//kontrola binarnej aritmetiky
+//2 operandy INT -> INT
+//aspon 1 operand DOUBLE -> DOUBLE
+//sucet 2 STRINGOV -> STRING
+//ostatne kombinacie -> chyba
+//0 -> operacia platna
+//6 -> nepovolena kombinacia typov
+//99 -> interna chyba / nespravny operator
+int semantic_arithmetic_type(Token op, DataType left, DataType right, DataType *type_out){
+    if (type_out == NULL){
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (op != T_PLUS && op != T_MINUS && op != T_MULTIPLY && op != T_DIVIDE){
+        return 99;
+    }
+
+    if (op == T_PLUS && left == TYPE_STRING && right == TYPE_STRING){
+        *type_out = TYPE_STRING;
+        return 0;
+    }
+
+    if (!semantic_is_numeric(left) || !semantic_is_numeric(right)){
+        return 6;
+    }
+
+    if (left == TYPE_DOUBLE || right == TYPE_DOUBLE){
+        *type_out = TYPE_DOUBLE;
+    } else {
+        *type_out = TYPE_INT;
+    }
+
+    return 0;
+}
+
+//overuje ci sa vyraz moze pouzit 
+//ako podmienka 'if' / 'while'
+int semantic_check_condition(DataType type){
+    return type == TYPE_BOOL ? 0 : 6;
+}
+
+//pridanie pomenovannych parametrov do tela funkcie
+//pouzitie existujucej kontroly deklaracie
+//0 -> parameter ulozeny
+//4 -> v rozsahu uz existuje rovnake meno
+//6 -> nepovoleny / neurceny typ parametra
+//99 -> interna chyba
+int semantic_declare_parameter(ScopeStack *stack, const char *name, DataType type){
+    return semantic_declare_variable(stack, name, type, type, false);
+}
+
+//pridanie casti vstavanych funkcii zo zadania
+//ulozenie do globalnej tabulky
+//slucka ich postupne registruje
+//pri chybe ju odovzda volajucemu
+int semantic_register_builtins(ScopeStack *stack){
+    static const struct {
+        const char *name;
+        DataType return_type;
+        DataType param_types[3];
+        size_t param_count;
+    } builtins[] = {
+        {"readLine", TYPE_STRING, {TYPE_UNKNOWN}, 0},
+        {"readInt", TYPE_INT, {TYPE_UNKNOWN}, 0},
+        {"readDouble", TYPE_DOUBLE, {TYPE_UNKNOWN}, 0},
+
+        {"toInt", TYPE_INT, {TYPE_DOUBLE}, 1},
+        {"strLength", TYPE_INT, {TYPE_STRING}, 1},
+        {"subStr", TYPE_STRING, {TYPE_STRING, TYPE_INT, TYPE_INT}, 3},
+        {"ord", TYPE_INT, {TYPE_STRING, TYPE_INT}, 2},
+        {"chr", TYPE_STRING, {TYPE_INT}, 1}
+    };
+
+    size_t count = sizeof builtins / sizeof builtins[0];
+
+    for(size_t i = 0; i < count; i++){
+        int result = semantic_declare_function(stack, builtins[i].name, builtins[i].return_type);
+
+        if (result != 0){
+            return result;
+        }
+
+        Symbol *function = scope_find_current(stack, builtins[i].name);
+
+        for (size_t j = 0; j < builtins[i].param_count; j++){
+            result = semantic_add_parameter(function, builtins[i].param_types[j]);
+
+            if (result != 0){
+                return result;
+            }
+        }
+    }
+
+    static const struct {
+        const char *name;
+        DataType return_type;
+    } any_builtins[] = {
+        {"print", TYPE_UNIT},
+        {"toStr", TYPE_STRING}
+    };
+
+    size_t any_count = sizeof any_builtins / sizeof any_builtins[0];
+
+    for (size_t i = 0; i < any_count; i++){
+        int result = semantic_declare_function(stack, any_builtins[i].name, any_builtins[i].return_type);
+
+        if (result != 0){
+            return result;
+        }
+
+        Symbol *function = scope_find_current(stack, any_builtins[i].name);
+        function->data.function.accepts_any_argument = true;
+        function->data.function.param_count = 1;
+    }
+
+    return 0;
+}
+
+//overi ze:
+//prave nekontrolujeme inu funkciu
+//nachadzame sa v globalnom rozsahu
+//odovzdany symbol patri do tohto globalneho rozsahu
+//0 -> uspech
+//99 -> interna chyba
+int semantic_enter_function(SemanticContext *context, Symbol *function){
+    if (function == NULL || function->kind != SYMBOL_FUNCTION){
+        return 99;
+    }
+
+    if (context->current_function != NULL || context->function_scope != NULL){
+        return 99;
+    }
+
+    Scope *global = context->scopes.top;
+
+    if (global == NULL || global->parent != NULL){
+        return 99;
+    }
+
+    if (symtable_find(&global->symbols, function->name) != function){
+        return 99;
+    }
+
+    if (!scope_push(&context->scopes)){
+        return 99;
+    }
+
+    context->current_function = function;
+    context->function_scope = context->scopes.top;
+    
+    return 0;
+}
+
+//pred odchodom z funkcie musia byt zatvorene vnorene bloky
+//0 -> rozsah tela bol uvolneny + navrat do globalneho rozsahu
+//99 -> interna chyba
+int semantic_leave_function(SemanticContext *context){
+    if (context->current_function == NULL || context->function_scope == NULL){
+        return 99;
+    }
+
+    if (context->scopes.top != context->function_scope){
+        return 99;
+    }
+
+    scope_pop(&context->scopes);
+    context->current_function = NULL;
+    context->function_scope = NULL;
+
+    return 0;
+}
+
+//kontrola vysledku tela funkcie
+//rozlisuje neuvedeny navratovy typ
+//rozlisuje explicitny UNIT
+//rozlisuje iny explicitny typ
+//0 -> typ sme odvodili / vysledok vyhovuje
+//6 -> vysledny typ je nepovoleny / neurceny / nekompatibilny
+//99 -> interna chyba / chyba symbol funkcie / dostali sme premennu
+int semantic_check_body_result(Symbol *function, DataType result_type){
+    if (function == NULL || function->kind != SYMBOL_FUNCTION){
+        return 99;
+    }
+
+    if (result_type == TYPE_UNKNOWN || result_type == TYPE_BOOL){
+        return 6;
+    }
+
+    FunctionInfo *info = &function->data.function;
+
+    if (!info->has_explicit_return_type){
+        info->return_type = result_type;
+        return 0;
+    }
+
+    if (info->return_type == TYPE_UNIT){
+        return 0;
+    }
+
+    return semantic_type_compatible(info->return_type, result_type) ? 0 : 6;
 }

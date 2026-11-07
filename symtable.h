@@ -13,7 +13,8 @@ typedef enum {
     TYPE_INT,
     TYPE_DOUBLE,
     TYPE_STRING,
-    TYPE_UNIT
+    TYPE_UNIT,
+    TYPE_BOOL
 } DataType;
 
 //rozlisuje premennu a funkciu
@@ -32,11 +33,13 @@ typedef struct {
 //uchovava poradie typov parametrov a navratovy typ
 //nazvy parametrov budu v lokalnom rozsahu funkcie
 //explicitne uvedeny navratovy typ
+//funckia s jednym argumentom lubovolneho typu
 typedef struct {
     DataType *param_types;
     size_t param_count;
     DataType return_type;
     bool has_explicit_return_type;
+    bool accepts_any_argument;
 } FunctionInfo;
 
 //kind -> vieme ktoru cast pouzivat

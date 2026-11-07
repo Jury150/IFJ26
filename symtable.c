@@ -81,6 +81,7 @@ SymtableResult symtable_insert(Symtable *table, const char *name, SymbolKind kin
         item->data.function.param_count = 0;
         item->data.function.return_type = TYPE_UNKNOWN;
         item->data.function.has_explicit_return_type = false;
+        item->data.function.accepts_any_argument = false;
     }
     table->buckets[index] = item;
 
