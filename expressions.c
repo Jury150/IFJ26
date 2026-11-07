@@ -1,3 +1,8 @@
+/*-----------------------------------------------*
+ | @brief Hlavny subor pre analyzu vyrazov
+ | @date 1. 11. 2026
+ | @authors Tym xplaskj00
+ *-----------------------------------------------*/
 
 #include "expressions.h"
 
@@ -47,7 +52,7 @@ static const PrecedenceAction precedence_table [SIZE][SIZE] = {
     /* "i" */  {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}
 };
 
-typedef struct 
+typedef struct
 {
     bool is_expression;
     int terminal;
@@ -59,24 +64,22 @@ typedef struct {
     size_t capacity;
 }PrecedenceStack;
 
-static StackItem terminal_item(int terminal) { //vytvara  terminal
+static StackItem terminal_item(int terminal) { // vytvara terminal
     return (StackItem){.is_expression = false, .terminal = terminal};
 }
 
-static StackItem expression_item(void) { //vytvara neterminal 
+static StackItem expression_item(void) { // vytvara neterminal
     return (StackItem){.is_expression = true, .terminal = -1};
 }
 static bool stack_push(PrecedenceStack *stack, StackItem item) {
     if (stack->length == stack->capacity) {
-        size_t new_capacity = stack->capacity;//kontrola dlzky pola a nastavenie dlzky
-        if (new_capacity == 0 ){
+        size_t new_capacity = stack->capacity;// kontrola dlzky pola a nastavenie dlzky
+        if (new_capacity == 0 ) {
           new_capacity =64;
-        }
-            else
-            {
+        } else {
                 size_t new_capacity = new_capacity + 64;
             }
-        if (new_capacity < stack->capacity) //kontorla pretecenia alokovanej pamate
+        if (new_capacity < stack->capacity) // kontrola pretecenia alokovanej pamate
         {
             return false;
         }
@@ -88,13 +91,13 @@ static bool stack_push(PrecedenceStack *stack, StackItem item) {
         stack->items = new_items;
         stack->capacity = new_capacity;
     }
-    stack->items[stack->length++] = item; //ulozenie itemu a zvysenie dlzky
+    stack->items[stack->length++] = item; // ulozenie itemu a zvysenie dlzky
     return true;
 }
 
-static int top_terminal(const PrecedenceStack *stack) { 
+static int top_terminal(const PrecedenceStack *stack) {
     for (size_t i = stack->length; i > 0; i--) {
-        if (!stack->items[i - 1].is_expression) //ak item nie je neterminal
+        if (!stack->items[i - 1].is_expression) // ak item nie je neterminal
         {
          return stack->items[i - 1].terminal;
         }
@@ -110,7 +113,7 @@ static bool stack_has_open_parenthesis(const PrecedenceStack *stack) {
         if (stack->items[i].terminal == RIGHT_PAREN && depth > 0) depth--;
     }
 
-    return depth > 0; //kontroluje ci su vsetky zatvorky uzavrete
+    return depth > 0; // kontroluje ci su vsetky zatvorky uzavrete
 }
 static bool map_input_token(Token token, bool expects_operand, int *terminal, bool *is_end) { //prelozi operand zo scanneru na kategoriu z precedencnej tabulky
     *is_end = false;
@@ -130,105 +133,93 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
         case T_NOT_EQUAL: *terminal = NOT_EQUAL; return true;
         case T_LEFT_BRACKET: *terminal = LEFT_PAREN; return true;
         case T_RIGHT_BRACKET: *terminal = RIGHT_PAREN; return true;
-        case T_NUMBER:
-        case T_ZERO:
-        case T_DOUBLE:
-        case T_STRING:
-        case T_LONG_STRING:
-        case T_IDENTIFICATOR: *terminal = OPERAND;
-            return true;
-        case T_EOL:
-        case T_EOF:
-        case T_SEMICOLON:
-        case KW_THEN:
-        case KW_DO:
-            *terminal =END;
+        case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING: case T_IDENTIFICATOR: *terminal = OPERAND; return true;
+        case T_EOL: case T_EOF: case T_SEMICOLON: case KW_THEN: case KW_DO:
+            *terminal = END;
             *is_end = true;
             return true;
         default:
             return false;
     }
  }
-    static bool reduce_stack(PrecedenceStack *stack) { //pravidla redukovania 
-    size_t n = stack->length;
-    if (n <= 1) return false;
+    static bool reduce_stack(PrecedenceStack *stack) { //pravidla redukovania
+        size_t n = stack->length;
+        if (n <= 1) return false;
 
-    StackItem *items = stack->items;
+        StackItem *items = stack->items;
 
-    // Operand: i -> E 
-    if (!items[n - 1].is_expression && items[n - 1].terminal == OPERAND) { //ak vrch stacku nie je E a je to terminal
-        items[n - 1] = expression_item(); //nahradi za E
-        return true;
-    }
-    //zatvorkovy vyraz (E) -> E
-    if (!items[n - 1].is_expression && items[n - 1].terminal == RIGHT_PAREN) { //ak nie je vrch netermnal a je to prava zatvorka 
-        if (n >= 3 && !items[n - 3].is_expression && //kontrola n=3 lebo ( E )
-            items[n - 3].terminal == LEFT_PAREN && items[n - 2].is_expression) {
-            stack->length -= 3;
-            return stack_push(stack, expression_item()); //zmensi zasobnik o tri a vraca neterminal zredukovany
+        // Operand: i -> E
+        if (!items[n - 1].is_expression && items[n - 1].terminal == OPERAND) { // ak vrch stacku nie je E a je to terminal
+            items[n - 1] = expression_item(); // nahradi za E
+            return true;
+        }
+        // zatvorkovy vyraz (E) -> E
+        if (!items[n - 1].is_expression && items[n - 1].terminal == RIGHT_PAREN) { // ak nie je vrch netermnal a je to prava zatvorka
+            if (n >= 3 && !items[n - 3].is_expression && // kontrola n=3 lebo ( E )
+                items[n - 3].terminal == LEFT_PAREN && items[n - 2].is_expression) {
+                stack->length -= 3;
+                return stack_push(stack, expression_item()); // zmensi zasobnik o tri a vraca neterminal zredukovany
+            }
+
+            if (n >= 2 && !items[n - 2].is_expression && // ak su prazdne zatvorky ( )
+                items[n - 2].terminal == LEFT_PAREN) {
+                stack->length -= 2;
+                return stack_push(stack, expression_item());
+            }
+
+            return false;
         }
 
-        if (n >= 2 && !items[n - 2].is_expression && //ak su prazdne zatvorky ( )
-            items[n - 2].terminal == LEFT_PAREN) {
+        if (!items[n - 1].is_expression) {
+            return false;
+        } // ak prve nieje neterminal
+
+        // unarne minus E -> E
+        if (n >= 2 && !items[n - 2].is_expression && items[n - 2].terminal == UNARY_MINUS) { //ak druhe nieje neterminal ale je tam unarne minus za E
             stack->length -= 2;
             return stack_push(stack, expression_item());
         }
 
+        // redukcia dvoch neterminalov na jeden E * E -> E
+        if (n >= 3 &&
+            items[n-1].is_expression &&
+            !items[n - 2].is_expression  &&
+            items[n - 3].is_expression &&
+            (items[n - 2].terminal == MULTIPLY ||
+            items[n - 2].terminal == DIVIDE ||
+            items[n - 2].terminal == PLUS ||
+            items[n - 2].terminal == MINUS)) {
+            stack->length -= 3;
+            return stack_push(stack, expression_item());
+        }
+
         return false;
-    }
-
-    if (!items[n - 1].is_expression)
-    { 
-    return false; 
-    }// ak prve nieje neterminal 
-
-    // unarne minus E -> E 
-    if (n >= 2 && !items[n - 2].is_expression && items[n - 2].terminal == UNARY_MINUS) { //ak druhe   nieje neterminal ale je tam unarne minus za E  
-        stack->length -= 2;
-        return stack_push(stack, expression_item());
-    }
-
-    // redukcia dvoch neterminalov na jeden E * E -> E
-    if (n >= 3 && 
-        items[n-1].is_expression &&
-        !items[n - 2].is_expression  &&
-        items[n - 3].is_expression &&
-        (items[n - 2].terminal == MULTIPLY || 
-        items[n - 2].terminal == DIVIDE ||
-        items[n - 2].terminal == PLUS ||
-        items[n - 2].terminal == MINUS)) {
-        stack->length -= 3;
-        return stack_push(stack, expression_item());
-    }
-
-    return false;
 }
-static bool expression_is_complete(const PrecedenceStack *stack) { //overenie ci je na stack samotne E
-    return stack->length == 2 && //dlzka dva lebo prvy znak je vzdy dolla sign 
-           !stack->items[0].is_expression && 
+static bool expression_is_complete(const PrecedenceStack *stack) { // overenie ci je na stack samotne E
+    return stack->length == 2 && // dlzka dva lebo prvy znak je vzdy dolla sign
+           !stack->items[0].is_expression &&
            stack->items[0].terminal == END &&
            stack->items[1].is_expression;
-     }
+}
 
-int parse_expression(Parser *parser) { //telo parsera
+int parse_expression(Parser *parser) { // telo parsera
     PrecedenceStack stack = {0};
-    bool expects_operand = true; //kvoli unarnemu minus 
-    int result = 2;  //syntakticka chyba keby sa nepodarilo
+    bool expects_operand = true; // kvoli unarnemu minus
+    int result = 2;  // syntakticka chyba keby sa nepodarilo
 
-    if (!stack_push(&stack, terminal_item(END))) { //vkladanie dolla sign na zaciatok stacku ak nepodari tak chyba 2
+    if (!stack_push(&stack, terminal_item(END))) { // vkladanie $ na zaciatok stacku ak nepodari tak chyba 2
         free(stack.items);
         return 2;
     }
 
     while (true) {
-       
         if (check(parser, T_EOL) && stack_has_open_parenthesis(&stack)) { //kontrola konca riadku a neuzavretej zatvorky
             consume(parser);
-            continue; //ak ano spapa (mnam mnam) koniec riadka a ide dalej 
+            continue; // ak ano spapa (mnam mnam) koniec riadka a ide dalej
         }
 
-        int input_terminal; //kategoria precedencnej tabulky
-        bool is_end;  
+        int input_terminal; // kategoria precedencnej tabulky
+        bool is_end;
         if (!map_input_token(parser->current_token, expects_operand, &input_terminal, &is_end)) { // ak nevie prelozit ak. scanner na kategoriu prec. tab tak sa rozbije :(
             break;
         }
@@ -238,25 +229,25 @@ int parse_expression(Parser *parser) { //telo parsera
             break;
         }
 
-        int stack_terminal = top_terminal(&stack); //hlada najvysii terminal
-        if (stack_terminal < 0 || stack_terminal >= SIZE) break; //kontorla indexu terminalu
+        int stack_terminal = top_terminal(&stack); // hlada najvysii terminal
+        if (stack_terminal < 0 || stack_terminal >= SIZE) break; // kontrola indexu terminalu
 
         PrecedenceAction action = precedence_table[stack_terminal][input_terminal];
- // implementacia akcii 
+        // implementacia akcii
         if (action == S ) {
-            if (input_terminal == OPERAND) { 
-                if (!stack_push(&stack, terminal_item(OPERAND))) break; //ak mame vstupe operand vlozime ho ako i na stack a ocakavame operator
+            if (input_terminal == OPERAND) {
+                if (!stack_push(&stack, terminal_item(OPERAND))) break; // ak mame vstupe operand vlozime ho ako i na stack a ocakavame operator
                 expects_operand = false;
             } else {
                 if (input_terminal == END || !stack_push(&stack, terminal_item(input_terminal))) break;
-                expects_operand = input_terminal !=RIGHT_PAREN;
+                expects_operand = input_terminal != RIGHT_PAREN;
             }
-            consume(parser); //nacita dalsi token
+            consume(parser); // nacita dalsi token
         } else if (action == E) {
             if (input_terminal != RIGHT_PAREN || !stack_push(&stack, terminal_item(RIGHT_PAREN))) break; // ocakava uzatvaraciu zatvorku
             expects_operand = false;
             consume(parser);
-        } else if (action == R ) {  //redukuje E * E na E
+        } else if (action == R ) {  // redukuje E * E na E
             if (!reduce_stack(&stack)) break;
         } else {
             break;

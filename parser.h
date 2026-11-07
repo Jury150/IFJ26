@@ -1,6 +1,8 @@
-//
-// Created by mbabu on 10/17/26.
-//
+/*---------------------------------------------------*
+ | @brief Hlavickovy subor pre syntakticku analyzu
+ | @date 17. 10. 2026
+ | @authors Tym xplaskj00
+ *---------------------------------------------------*/
 
 #ifndef IFJ26_PARSER_H
 #define IFJ26_PARSER_H

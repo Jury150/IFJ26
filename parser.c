@@ -1,31 +1,36 @@
-//
-// Created by mbabu on 10/17/26.
-//
+/*-----------------------------------------------*
+ | @brief Hlavny subor pre syntakticku analyzu
+ | @date 17. 10. 2026
+ | @authors Tym xplaskj00
+ *-----------------------------------------------*/
 
 #include "parser.h"
 #include "expressions.h"
 
-/*
- * PRAVIDLA GRAMATIKY
- * {} = volitelne
- ✓ PROGRAM        	:: PROLOG, {FUNDEF}, MAINFUN, {FUNDEF}
- ✓ PROLOG           :: KW_IMPORT, "ifj26.*", T_EOL
- ✓ MAINFUN        	:: "@main", {EOL}, KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, T_EOL, BLOCK
- ✓ FUNDEF         	:: KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, {PARAMS}, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, ((T_EOL, BLOCK) | EXPR | FUNCALL)
- ✓ BLOCK          	:: STATEMENT, NEXT_STATEMENT, T_EOL
- ✓ STATEMENT      	:: VAR | VAL | FUNCALL | KW_RETURN | IF | WHILE | ASSIGN | EXPR
- ✓ FUNCALL        	:: T_IDENTIFICATOR, T_LEFT_BRACKET, ARGS, T_RIGHT_BRACKET
- ✓ TYPE		        :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
- ✓ PARAMS		    :: eps | (T_IDENTIFICATOR, T_COLON, TYPE), {NEXT_PARAMS}
- ✓ ARGS		        :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
- ✓ IF		        :: KW_IF, EXPR, KW_THEN, T_EOL, BLOCK, KW_ELSE, T_EOL, BLOCK
- ✓ WHILE		    :: KW_WHILE, EXPR, KW_DO, T_EOL, BLOCK
- ✓ ASSIGN		    :: T_IDENTIFICATOR, T_EQUAL, EXPR | FUNCALL
- ✓ VAR		        :: KW_VAR, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
- ✓ VAL		        :: KW_VAL, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
- * EXPR		        :: PSA
- */
+/*-----------------------------------------------------------------------------------------------------------------------------------------------------*
+ | PRAVIDLA GRAMATIKY
+ | {} = volitelne
+ | ✓ PROGRAM        :: PROLOG, {FUNDEF}, MAINFUN, {FUNDEF}
+ | ✓ PROLOG         :: KW_IMPORT, "ifj26.*", T_EOL
+ | ✓ MAINFUN        :: "@main", {EOL}, KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, T_EOL, BLOCK
+ | ✓ FUNDEF         :: KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, {PARAMS}, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, ((T_EOL, BLOCK) | EXPR | FUNCALL)
+ | ✓ BLOCK          :: STATEMENT, NEXT_STATEMENT, T_EOL
+ | ✓ STATEMENT      :: VAR | VAL | FUNCALL | KW_RETURN | IF | WHILE | ASSIGN | EXPR
+ | ✓ FUNCALL        :: T_IDENTIFICATOR, T_LEFT_BRACKET, ARGS, T_RIGHT_BRACKET
+ | ✓ TYPE		    :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
+ | ✓ PARAMS		    :: eps | (T_IDENTIFICATOR, T_COLON, TYPE), {NEXT_PARAMS}
+ | ✓ ARGS		    :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
+ | ✓ IF		        :: KW_IF, EXPR, KW_THEN, T_EOL, BLOCK, KW_ELSE, T_EOL, BLOCK
+ | ✓ WHILE		    :: KW_WHILE, EXPR, KW_DO, T_EOL, BLOCK
+ | ✓ ASSIGN		    :: T_IDENTIFICATOR, T_EQUAL, EXPR | FUNCALL
+ | ✓ VAR		    :: KW_VAR, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
+ | ✓ VAL		    :: KW_VAL, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
+ | ✓ EXPR		    :: PSA
+ *-----------------------------------------------------------------------------------------------------------------------------------------------------*/
 
+/*---*
+ |
+ *---*/
 Token consume(Parser *parser) {
     Token token = parser->current_token;
     parser->previous_token = token;
@@ -36,10 +41,16 @@ Token consume(Parser *parser) {
     return token;
 }
 
+/*---*
+ |
+ *---*/
 bool check(const Parser *parser, Token token) {
     return parser->current_token == token;
 }
 
+/*---*
+ |
+ *---*/
 bool match(Parser *parser, Token token) {
     if (!check(parser, token)) return false;
 
@@ -48,6 +59,9 @@ bool match(Parser *parser, Token token) {
     return true;
 }
 
+/*---*
+ |
+ *---*/
 int expect(Parser *parser, Token token) {
     if (!match(parser, token)) {
         fprintf(stderr, "Expected token %d, found token %d\n", token, parser->current_token);
@@ -259,6 +273,9 @@ int parse_mainfun(Parser *parser) {
     return parse_block(parser);
 }
 
+/*---*
+ |
+ *---*/
 int parse_program(Parser *parser) {
     if (parse_prolog(parser) != 0) return 2;
 
