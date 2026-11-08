@@ -133,5 +133,6 @@ void scanner_init(Scanner *, FILE *);
 int get_token(Scanner *, String *);
 extern const Table keywords[];
 Token keyword_finder(const char* a);
+char* token_to_text(Token token);
 
 #endif
