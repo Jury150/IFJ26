@@ -139,7 +139,15 @@ int parse_params(Parser *parser) {
 int parse_next_args(Parser *parser) {
     if (!match(parser, T_COMMA)) return 0;
 
-    if (expect(parser, T_IDENTIFICATOR) != 0) return 2;
+    switch (parser->current_token) {
+        case T_IDENTIFICATOR: case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING:
+            consume(parser);
+            break;
+
+        default:
+            syntax_error(parser, "literal alebo identifikator");
+            return 2;
+    }
 
     return parse_next_args(parser);
 }
@@ -147,7 +155,15 @@ int parse_next_args(Parser *parser) {
 int parse_args(Parser *parser) {
     if (check(parser, T_RIGHT_BRACKET)) return 0;
 
-    if (expect(parser, T_IDENTIFICATOR) != 0) return 2;
+    switch (parser->current_token) {
+        case T_IDENTIFICATOR: case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING:
+            consume(parser);
+            break;
+
+        default:
+            syntax_error(parser, "literal alebo identifikator");
+            return 2;
+    }
 
     return parse_next_args(parser);
 }
