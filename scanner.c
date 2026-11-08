@@ -247,7 +247,22 @@ int get_token(Scanner *scanner, String *s){
                 }
 
                 if (a == '@'){
-                    return T_SIGN;
+                    char* suffix = "main";
+
+                    for (int i = 0; suffix[i] != '\0'; i++) {
+                        if (scanner_read(scanner) != suffix[i]) return T_ERROR;
+                    }
+
+                    int next = scanner_read(scanner);
+
+                    if ((next >= 'a' && next <= 'z') ||
+                        (next >= 'A' && next <= 'Z') ||
+                        (next >= '0' && next <= '9') ||
+                        next == '_') return T_ERROR;
+
+                    if (next != T_EOF) scanner_unread(scanner, next);
+
+                    return T_MAIN_ANNOTATION;
                 } else if (a == '+'){
                     return T_PLUS;
                 } else if (a == '*'){
