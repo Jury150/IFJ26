@@ -6,6 +6,8 @@
 
 #include "parser.h"
 #include "expressions.h"
+#include "errors.h"
+#include "scanner.h"
 
 /*-----------------------------------------------------------------------------------------------------------------------------------------------------*
  | PRAVIDLA GRAMATIKY
@@ -64,7 +66,7 @@ bool match(Parser *parser, Token token) {
  *---*/
 int expect(Parser *parser, Token token) {
     if (!match(parser, token)) {
-        fprintf(stderr, "Expected token %d, found token %d\n", token, parser->current_token);
+        syntax_error(parser, token_to_text(token));
         return 2;
     }
 
@@ -94,15 +96,20 @@ int parse_type(Parser *parser) {
             consume(parser);
             return 0;
 
-        default: return 2;
+        default:
+            syntax_error(parser, "typ String, Unit, Int, alebo Double");
+            return 2;
     }
 }
 
 int parse_prolog(Parser *parser) {
     if (expect(parser, KW_IMPORT) != 0) return 2;
 
-    if (!check(parser, T_IDENTIFICATOR) || strcmp(parser->token_attribute.str, "ifj26") != 0)
+    if (!check(parser, T_IDENTIFICATOR) || strcmp(parser->token_attribute.str, "ifj26") != 0) {
+        syntax_error(parser, "ifj26");
         return 2;
+    }
+
     consume(parser);
 
     if (expect(parser, T_DOT) != 0 || expect(parser, T_MULTIPLY) != 0 ||
@@ -220,6 +227,7 @@ int parse_statement(Parser *parser) {
 
             if (check(parser, T_LEFT_BRACKET)) return parse_funcall_after_identifier(parser);
 
+            syntax_error(parser, "neocakavany token");
             return 2;
 
         default: return parse_expression(parser);
