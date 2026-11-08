@@ -1,3 +1,9 @@
+/*-----------------------------------------------*
+ | @brief Hlavickovy subor pre analyzu vyrazov
+ | @date 1. 11. 2026
+ | @authors Tym xplaskj00
+ *-----------------------------------------------*/
+
 #ifndef EXPRESSIONS_H
 #define EXPRESSIONS_H
 

@@ -1,8 +1,8 @@
-/*-----------------------------------------------*
+/*-------------------------------------------*
  | @brief Hlavny subor pre analyzu vyrazov
  | @date 1. 11. 2026
  | @authors Tym xplaskj00
- *-----------------------------------------------*/
+ *-------------------------------------------*/
 
 #include "expressions.h"
 
@@ -43,7 +43,7 @@ static const PrecedenceAction precedence_table [SIZE][SIZE] = {
     /* "<" */  {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* "<=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* ">" */  {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-    /* "=>" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+    /* ">=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* "==" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, R},
     /* "!=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* "(" */  {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
