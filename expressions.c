@@ -5,7 +5,6 @@
  *-------------------------------------------*/
 
 #include "expressions.h"
-#include "errors.h"
 
 #include <stdlib.h>
 
@@ -262,11 +261,6 @@ int parse_expression(Parser *parser) { // telo parsera
     }
 
     free(stack.items);
-
-    if (result == 2) {
-        syntax_error(parser, "divine intellect");
-        return result;
-    }
 
     return result;
 }

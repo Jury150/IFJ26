@@ -37,8 +37,14 @@ Token consume(Parser *parser) {
     Token token = parser->current_token;
     parser->previous_token = token;
 
-    if (token != T_EOF && token != T_ERROR && token != T_INTERNAL_ERROR)
+    if (token != T_EOF && token != T_ERROR && token != T_INTERNAL_ERROR) {
         parser->current_token = (Token)get_token(parser->scanner, &parser->token_attribute);
+
+        if (parser->current_token == T_ERROR) {
+            parser->error_code = 1;
+            lexer_error(parser->scanner);
+        }
+    }
 
     return token;
 }
@@ -66,8 +72,7 @@ bool match(Parser *parser, Token token) {
  *---*/
 int expect(Parser *parser, Token token) {
     if (!match(parser, token)) {
-        syntax_error(parser, token_to_text(token));
-        return 2;
+        return syntax_error(parser, token_to_text(token));
     }
 
     return 0;
@@ -85,7 +90,13 @@ int parser_init(Parser *parser, Scanner *scanner, String *attribute) {
     parser->scanner = scanner;
     parser->token_attribute = *attribute;
     parser->previous_token = T_ERROR;
+    parser->error_code = 0;
     parser->current_token = (Token)get_token(scanner, attribute);
+
+    if (parser->current_token == T_ERROR) {
+        parser->error_code = 1;
+        lexer_error(parser->scanner);
+    }
 
     return parser->current_token == T_INTERNAL_ERROR ? 1 : 0;
 }
@@ -97,8 +108,7 @@ int parse_type(Parser *parser) {
             return 0;
 
         default:
-            syntax_error(parser, "typ String, Unit, Int, alebo Double");
-            return 2;
+            return syntax_error(parser, "typ String, Unit, Int, alebo Double");
     }
 }
 
@@ -106,8 +116,7 @@ int parse_prolog(Parser *parser) {
     if (expect(parser, KW_IMPORT) != 0) return 2;
 
     if (!check(parser, T_IDENTIFICATOR) || strcmp(parser->token_attribute.str, "ifj26") != 0) {
-        syntax_error(parser, "ifj26");
-        return 2;
+        return syntax_error(parser, "ifj26");
     }
 
     consume(parser);
@@ -145,8 +154,7 @@ int parse_next_args(Parser *parser) {
             break;
 
         default:
-            syntax_error(parser, "literal alebo identifikator");
-            return 2;
+            return syntax_error(parser, "literal alebo identifikator");
     }
 
     return parse_next_args(parser);
@@ -161,8 +169,7 @@ int parse_args(Parser *parser) {
             break;
 
         default:
-            syntax_error(parser, "literal alebo identifikator");
-            return 2;
+            return syntax_error(parser, "literal alebo identifikator");
     }
 
     return parse_next_args(parser);
@@ -301,22 +308,39 @@ int parse_mainfun(Parser *parser) {
  |
  *---*/
 int parse_program(Parser *parser) {
-    if (parse_prolog(parser) != 0) return 2;
+    int result = 0;
+
+    if (parse_prolog(parser) != 0) {
+        result = 2;
+        goto done;
+    }
 
     while (check(parser, KW_DEF)) {
-        if (parse_fundef(parser) != 0) return 2;
+        if (parse_fundef(parser) != 0) {
+            result = 2;
+            goto done;
+        }
 
         while (match(parser, T_EOL)) {}
     }
 
-    if (parse_mainfun(parser) != 0) return 2;
+    if (parse_mainfun(parser) != 0) {
+        result = 2;
+        goto done;
+    }
 
     while (match(parser, T_EOL)) {}
 
     while (check(parser, KW_DEF)) {
-        if (parse_fundef(parser) != 0) return 2;
+        if (parse_fundef(parser) != 0) {
+            result = 2;
+            goto done;
+        }
         while (match(parser, T_EOL)) {}
     }
 
-    return check(parser, T_EOF) ? 0 : 2;
+    result = check(parser, T_EOF) ? 0 : 2;
+
+done:
+    return parser->error_code == 1 ? 1 : result;
 }
