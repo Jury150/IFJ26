@@ -5,6 +5,7 @@
  *-------------------------------------------*/
 
 #include "expressions.h"
+#include "errors.h"
 
 #include <stdlib.h>
 
@@ -207,7 +208,7 @@ int parse_expression(Parser *parser) { // telo parsera
 
     if (!stack_push(&stack, terminal_item(END))) { // vkladanie $ na zaciatok stacku ak nepodari tak chyba 2
         free(stack.items);
-        return 2;
+        return 99;
     }
 
     while (true) {
@@ -253,5 +254,11 @@ int parse_expression(Parser *parser) { // telo parsera
     }
 
     free(stack.items);
+
+    if (result == 2) {
+        syntax_error(parser, "divine intellect");
+        return result;
+    }
+
     return result;
 }
