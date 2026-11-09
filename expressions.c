@@ -184,13 +184,21 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
             items[n-1].is_expression &&
             !items[n - 2].is_expression  &&
             items[n - 3].is_expression &&
-            (items[n - 2].terminal == MULTIPLY ||
+           (items[n - 2].terminal == MULTIPLY ||
             items[n - 2].terminal == DIVIDE ||
             items[n - 2].terminal == PLUS ||
-            items[n - 2].terminal == MINUS)) {
+            items[n - 2].terminal == MINUS ||
+            items[n - 2].terminal == LESS ||
+            items[n - 2].terminal == LESS_EQUAL ||
+            items[n - 2].terminal == GREATER ||
+            items[n - 2].terminal == GREATER_EQUAL ||
+            items[n - 2].terminal == EQUAL ||
+            items[n - 2].terminal == NOT_EQUAL)) {
             stack->length -= 3;
             return stack_push(stack, expression_item());
         }
+
+       
 
         return false;
 }
