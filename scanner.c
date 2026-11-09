@@ -160,6 +160,7 @@ static void scanner_token_position(Scanner *scanner){
  */
 static bool scanner_accept_token(Scanner *scanner){
     if (!scanner->line_has_token && scanner->leading_tab){
+        scanner->error_type = E_LEADING_TAB;
         return false;
     }
     scanner->line_has_token = true;

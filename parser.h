@@ -14,6 +14,7 @@ typedef struct {
     Token current_token;
     Token previous_token;
     String token_attribute;
+    int error_code;
 } Parser;
 
 typedef char* Expr;

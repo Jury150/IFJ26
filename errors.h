@@ -3,6 +3,7 @@
 
 #include "parser.h"
 
-void syntax_error(Parser* parser, char* expected);
+int syntax_error(Parser* parser, char* expected);
+int lexer_error(Scanner* scanner);
 
 #endif

@@ -13,6 +13,10 @@
 #include <string.h>
 #include "str_manage.h"
 
+typedef enum {
+    E_LEADING_TAB
+} LexerError;
+
 typedef struct {
     const char* keyword;
     int token;
@@ -43,6 +47,7 @@ typedef struct {
     int pushback;
     int token_count;
     ScannerTokenInfo token;
+    LexerError error_type;
 } Scanner;
 
 typedef enum {
