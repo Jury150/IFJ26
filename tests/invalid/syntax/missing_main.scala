@@ -1,0 +1,3 @@
+import ifj26.*
+def f(): Int =
+  return 1
