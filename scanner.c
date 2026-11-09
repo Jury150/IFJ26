@@ -31,10 +31,10 @@ const Table keywords[] = {
  * @param keyword_counter - pocet poloziek v tabulke
  * @return Vracia mi token daneho klucoveho slova
  */
-Token keyword_finder(const char *c){
+Token keyword_finder(const char *c) {
     int keyword_counter = sizeof(keywords)/sizeof(keywords[0]);
-    for (int i = 0; i < keyword_counter; i++){
-        if (strcmp(c, keywords[i].keyword) == 0){
+    for (int i = 0; i < keyword_counter; i++) {
+        if (strcmp(c, keywords[i].keyword) == 0) {
             return keywords[i].token;
         }
     }
@@ -99,8 +99,8 @@ char* token_to_text(Token token) {
 /**
  *
  */
-void scanner_init(Scanner *scanner, FILE *input){
-    *scanner = (Scanner){
+void scanner_init(Scanner *scanner, FILE *input) {
+    *scanner = (Scanner) {
         .input = input,
         .line = 1,
         .column = 1,
@@ -112,9 +112,9 @@ void scanner_init(Scanner *scanner, FILE *input){
 /**
  *
  */
-static int scanner_read(Scanner *scanner){
+static int scanner_read(Scanner *scanner) {
     int character;
-    if (scanner->has_pushback){
+    if (scanner->has_pushback) {
         character = scanner->pushback;
         scanner->has_pushback = false;
     } else {
@@ -122,10 +122,10 @@ static int scanner_read(Scanner *scanner){
     }
     scanner->previous_line = scanner->line;
     scanner->previous_column = scanner->column;
-    if (character == '\n'){
+    if (character == '\n') {
         scanner->line++;
         scanner->column = 1;
-    } else if (character != EOF){
+    } else if (character != EOF) {
         scanner->column++;
     }
     return character;
@@ -134,7 +134,7 @@ static int scanner_read(Scanner *scanner){
 /**
  *
  */
-static void scanner_unread(Scanner *scanner, int character){
+static void scanner_unread(Scanner *scanner, int character) {
     scanner->pushback = character;
     scanner->has_pushback = true;
     scanner->line = scanner->previous_line;
@@ -144,8 +144,8 @@ static void scanner_unread(Scanner *scanner, int character){
 /**
  *
  */
-static void scanner_token_position(Scanner *scanner){
-    scanner->token = (ScannerTokenInfo){
+static void scanner_token_position(Scanner *scanner) {
+    scanner->token = (ScannerTokenInfo) {
         .line = scanner->previous_line,
         .column = scanner->previous_column,
         .indent = scanner->indent,
@@ -158,8 +158,8 @@ static void scanner_token_position(Scanner *scanner){
 /**
  *
  */
-static bool scanner_accept_token(Scanner *scanner){
-    if (!scanner->line_has_token && scanner->leading_tab){
+static bool scanner_accept_token(Scanner *scanner) {
+    if (!scanner->line_has_token && scanner->leading_tab) {
         scanner->error_type = E_LEADING_TAB;
         return false;
     }
@@ -172,7 +172,7 @@ static bool scanner_accept_token(Scanner *scanner){
 /**
  *
  */
-static void scanner_end_line(Scanner *scanner){
+static void scanner_end_line(Scanner *scanner) {
     scanner->line_has_token = false;
     scanner->indent = 0;
     scanner->leading_tab = false;
@@ -196,7 +196,7 @@ static void scanner_end_line(Scanner *scanner){
  * Mame tu pouzity switch a v nom su vsetky stavy z nasho navrhnuteho FSM
  * Niektore stavy museli byt kvoli implementacnym problemom doplnene!
  */
-int get_token(Scanner *scanner, String *s){
+int get_token(Scanner *scanner, String *s) {
     int a;
     int qoute_count = 0;
     size_t block_depth = 0;
@@ -206,13 +206,13 @@ int get_token(Scanner *scanner, String *s){
     bool nonzero_after_zero = false;
     strClear(s);
 
-    while (1){
+    while (1) {
         a = scanner_read(scanner);
-        if (a == EOF && ferror(scanner->input)){
+        if (a == EOF && ferror(scanner->input)) {
             return T_INTERNAL_ERROR;
         }
 
-        switch(state){
+        switch(state) {
 
             case START:
 
@@ -221,20 +221,20 @@ int get_token(Scanner *scanner, String *s){
                     scanner->line_has_token = false;
                     strClear(s);
                     return T_EOF;
-                } else if (a == '\n'){
+                } else if (a == '\n') {
                     scanner_token_position(scanner);
                     bool had_token = scanner->line_has_token;
                     scanner_end_line(scanner);
-                    if (!had_token){
+                    if (!had_token) {
                         continue;
                     }
                     return T_EOL;
-                } else if (a == '\r' || a == '\t' || a == ' '){
+                } else if (a == '\r' || a == '\t' || a == ' ') {
                     scanner->pending_space = true;
-                    if (scanner->at_line_start){
-                        if (a == ' '){
+                    if (scanner->at_line_start) {
+                        if (a == ' ') {
                             scanner->indent++;
-                        } else if (a == '\t'){
+                        } else if (a == '\t') {
                             scanner->leading_tab = true;
                         }
                     }
@@ -243,11 +243,11 @@ int get_token(Scanner *scanner, String *s){
 
                 scanner_token_position(scanner);
                 scanner->at_line_start = false;
-                if (a != '/' && !scanner_accept_token(scanner)){
+                if (a != '/' && !scanner_accept_token(scanner)) {
                     return T_ERROR;
                 }
 
-                if (a == '@'){
+                if (a == '@') {
                     char* suffix = "main";
 
                     for (int i = 0; suffix[i] != '\0'; i++) {
@@ -264,56 +264,56 @@ int get_token(Scanner *scanner, String *s){
                     if (next != T_EOF) scanner_unread(scanner, next);
 
                     return T_MAIN_ANNOTATION;
-                } else if (a == '+'){
+                } else if (a == '+') {
                     return T_PLUS;
-                } else if (a == '*'){
+                } else if (a == '*') {
                     return T_MULTIPLY;
-                } else if (a == '-'){
+                } else if (a == '-') {
                     return T_MINUS;
-                } else if (a == '/'){
+                } else if (a == '/') {
                     state = COMMENT;
-                } else if (a == '='){
+                } else if (a == '=') {
                     state = S_EQUAL;
-                } else if (a == '>'){
+                } else if (a == '>') {
                     state = S_RIGHT_BEAK;
-                } else if (a == '<'){
+                } else if (a == '<') {
                     state = S_LEFT_BEAK;
-                } else if (a == ':'){
+                } else if (a == ':') {
                     return T_COLON;
                     break;
-                } else if (a == ','){
+                } else if (a == ',') {
                     return T_COMMA;
                     break;
-                } else if (a == ';'){
+                } else if (a == ';') {
                     return T_SEMICOLON;
                     break;
-                } else if (a == '('){
+                } else if (a == '(') {
                     return T_LEFT_BRACKET;
                     break;
-                } else if (a == ')'){
+                } else if (a == ')') {
                     return T_RIGHT_BRACKET;
                     break;
-                } else if (a == '!'){
+                } else if (a == '!') {
                     state = S_NOT;
-                } else if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || a == '_'){
-                    if (strAddChar(s, a) != 0){
+                } else if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || a == '_') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = IDENTIFICATOR;
-                } else if (a == '"'){
+                } else if (a == '"') {
                     state = STRING_START;
-                } else if ((a >= '1' && a <= '9')){
-                    if (strAddChar(s, a) != 0){
+                } else if ((a >= '1' && a <= '9')) {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = NUMBER;
-                } else if (a == '0'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == '0') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = NUM_ZERO;
-                } else if (a == '.'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == '.') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = DOT_START;
@@ -324,32 +324,32 @@ int get_token(Scanner *scanner, String *s){
 
             case NUM_ZERO:
             case NUMBER:
-                if (a >= '0' && a <= '9'){
-                    if (s->str[0] == '0' && a != '0'){
+                if (a >= '0' && a <= '9') {
+                    if (s->str[0] == '0' && a != '0') {
                         nonzero_after_zero = true;
                     }
-                    if (strAddChar(s, a) != 0){
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
-                } else if (a == '.'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == '.') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = DOUBLE_START;
-                } else if (a == '_'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == '_') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     separator_state = state;
                     state = UNDERSCORE_NUMBER;
-                } else if (a == 'E' || a == 'e'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == 'E' || a == 'e') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = EXPONENT_START;
                 } else {
                     if (nonzero_after_zero || (a >= 'a' && a <= 'z') ||
-                        (a >= 'A' && a <= 'Z')){
+                        (a >= 'A' && a <= 'Z')) {
                         return T_ERROR;
                     }
                     if (a != EOF){
@@ -361,12 +361,12 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case UNDERSCORE_NUMBER:
-                if (a >= '0' && a <= '9'){
+                if (a >= '0' && a <= '9') {
                     if ((separator_state == NUM_ZERO || separator_state == NUMBER) &&
-                        s->str[0] == '0' && a != '0'){
+                        s->str[0] == '0' && a != '0') {
                         nonzero_after_zero = true;
                     }
-                    if (strAddChar(s, a) != 0){
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = separator_state;
@@ -377,13 +377,13 @@ int get_token(Scanner *scanner, String *s){
 
             case DOT_START:
             case DOUBLE_START:
-                if (a >= '0' && a <= '9'){
-                    if (strAddChar(s, a) != 0){
+                if (a >= '0' && a <= '9') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = DOUBLE;
-                } else if (state == DOT_START){
-                    if (a != EOF){
+                } else if (state == DOT_START) {
+                    if (a != EOF) {
                         scanner_unread(scanner, a);
                     }
                     return T_DOT;
@@ -394,31 +394,31 @@ int get_token(Scanner *scanner, String *s){
 
             case DOUBLE:
             case EXPONENT:
-                if (a >= '0' && a <= '9'){
-                    if (strAddChar(s, a) != 0){
+                if (a >= '0' && a <= '9') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
-                } else if (a == '_'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == '_') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     separator_state = state;
                     state = UNDERSCORE_NUMBER;
-                } else if (state == DOUBLE && (a == 'E' || a == 'e')){
-                    if (strAddChar(s, a) != 0){
+                } else if (state == DOUBLE && (a == 'E' || a == 'e')) {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = EXPONENT_START;
-                } else if (a == 'd' || a == 'D'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a == 'd' || a == 'D') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = DOUBLE_SUFFIX;
                 } else {
-                    if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z')){
+                    if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z')) {
                         return T_ERROR;
                     }
-                    if (a != EOF){
+                    if (a != EOF) {
                         scanner_unread(scanner, a);
                     }
 
@@ -427,13 +427,13 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case EXPONENT_START:
-                if (a == '+' || a == '-'){
-                    if (strAddChar(s, a) != 0){
+                if (a == '+' || a == '-') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = EXPONENT_SIGN;
-                } else if (a >= '0' && a <= '9'){
-                    if (strAddChar(s, a) != 0){
+                } else if (a >= '0' && a <= '9') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = EXPONENT;
@@ -443,8 +443,8 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case EXPONENT_SIGN:
-                if (a >= '0' && a <= '9'){
-                    if (strAddChar(s, a) != 0){
+                if (a >= '0' && a <= '9') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     state = EXPONENT;
@@ -455,29 +455,29 @@ int get_token(Scanner *scanner, String *s){
 
             case DOUBLE_SUFFIX:
                 if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') ||
-                    (a >= '0' && a <= '9') || a == '_'){
+                    (a >= '0' && a <= '9') || a == '_') {
                     return T_ERROR;
                 }
-                if (a != EOF){
+                if (a != EOF) {
                     scanner_unread(scanner, a);
                 }
 
                 return T_DOUBLE;
 
             case COMMENT:
-                if (a == '/'){
+                if (a == '/') {
                     scanner->pending_space = true;
                     state = LINE_COMMENT;
-                } else if (a == '*'){
+                } else if (a == '*') {
                     scanner->pending_space = true;
                     block_depth = 1;
                     comment_has_newline = false;
                     state = EMBEDDED_COMMENT;
                 } else {
-                    if (a != EOF){
+                    if (a != EOF) {
                         scanner_unread(scanner, a);
                     }
-                    if (!scanner_accept_token(scanner)){
+                    if (!scanner_accept_token(scanner)) {
                         return T_ERROR;
                     }
 
@@ -486,42 +486,42 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case LINE_COMMENT:
-                if (a == EOF){
+                if (a == EOF) {
                     scanner_token_position(scanner);
                     scanner->line_has_token = false;
                     return T_EOF;
                 }
-                if (a == '\n'){
+                if (a == '\n') {
                     scanner_token_position(scanner);
                     bool had_token = scanner->line_has_token;
                     scanner_end_line(scanner);
                     state = START;
-                    if (had_token){
+                    if (had_token) {
                         return T_EOL;
                     }
                 }
                 break;
 
             case EMBEDDED_COMMENT:
-                if (a == EOF){
+                if (a == EOF) {
                     return T_ERROR;
-                } else if (a == '\n'){
+                } else if (a == '\n') {
                     comment_has_newline = true;
-                } else if (a == '/'){
+                } else if (a == '/') {
                     state = COMMENT_SLASH;
-                } else if (a == '*'){
+                } else if (a == '*') {
                     state = COMMENT_STAR;
                 }
                 break;
 
             case COMMENT_SLASH:
-                if (a == EOF){
+                if (a == EOF) {
                     return T_ERROR;
-                } else if (a == '*'){
+                } else if (a == '*') {
                     block_depth++;
                     state = EMBEDDED_COMMENT;
-                } else if (a != '/'){
-                    if (a == '\n'){
+                } else if (a != '/') {
+                    if (a == '\n') {
                         comment_has_newline = true;
                     }
                     state = EMBEDDED_COMMENT;
@@ -529,18 +529,18 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case COMMENT_STAR:
-                if (a == EOF){
+                if (a == EOF) {
 
                     return T_ERROR;
-                } else if (a == '/'){
+                } else if (a == '/') {
                     block_depth--;
-                    if (block_depth == 0){
+                    if (block_depth == 0) {
                         state = comment_has_newline ? COMMENT_TAIL : START;
                     } else {
                         state = EMBEDDED_COMMENT;
                     }
-                } else if (a != '*'){
-                    if (a == '\n'){
+                } else if (a != '*') {
+                    if (a == '\n') {
                         comment_has_newline = true;
                     }
                     state = EMBEDDED_COMMENT;
@@ -551,76 +551,76 @@ int get_token(Scanner *scanner, String *s){
                 if (a == ' ' || a == '\t' || a == '\r'){
                     break;
                 }
-                if (a != '\n' && a != EOF){
+                if (a != '\n' && a != EOF) {
                     return T_ERROR;
                 }
                 scanner_token_position(scanner);
-                if (scanner->line_has_token){
+                if (scanner->line_has_token) {
                     scanner_end_line(scanner);
                     return T_EOL;
                 }
                 scanner_end_line(scanner);
-                if (a == EOF){
+                if (a == EOF) {
                     return T_EOF;
                 }
                 state = START;
                 break;
 
             case IDENTIFICATOR:
-                if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || (a >= '0' && a <= '9') || a == '_'){
-                    if (strAddChar(s, a) != 0){
+                if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || (a >= '0' && a <= '9') || a == '_') {
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                     continue;
                 }
-                if (a != EOF){
+                if (a != EOF) {
                     scanner_unread(scanner, a);
                 }
-                if (strcmp(s->str, "_") == 0){
+                if (strcmp(s->str, "_") == 0) {
                     return T_ERROR;
                 }
                 return keyword_finder(s->str);
 
             case S_EQUAL:
-                if (a == '='){
+                if (a == '=') {
                     return T_DOUBLE_EQUAL;
                 }
-                if (a != EOF){
+                if (a != EOF) {
                     scanner_unread(scanner, a);
                 }
                 return T_EQUAL;
 
             case S_LEFT_BEAK:
-                if (a == '='){
+                if (a == '=') {
                     return T_LEFT_BEAK_EQUAL;
                 }
-                if (a != EOF){
+                if (a != EOF) {
                     scanner_unread(scanner, a);
                 }
                 return T_LEFT_BEAK;
 
             case S_RIGHT_BEAK:
-                if (a == '='){
+                if (a == '=') {
                     return T_RIGHT_BEAK_EQUAL;
                 }
-                if (a != EOF){
+                if (a != EOF) {
                     scanner_unread(scanner, a);
                 }
                 return T_RIGHT_BEAK;
 
             case S_NOT:
-                if (a == '='){
+                if (a == '=') {
                     return T_NOT_EQUAL;
                 }
-                if (a != EOF){
+                if (a != EOF) {
                     scanner_unread(scanner, a);
                 }
                 return T_ERROR;
 
             case STRING_START:
-                if (a == '"'){
+                if (a == '"') {
                     state = TWO_QOUTE_STRING;
-                } else if (a == EOF || a == '\n'){
+                } else if (a == EOF || a == '\n') {
                     return T_ERROR;
                 } else {
                     scanner_unread(scanner, a);
@@ -629,11 +629,11 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case TWO_QOUTE_STRING:
-                if (a == '"'){
+                if (a == '"') {
                     qoute_count = 0;
                     state = LONG_STRING_LITERAL;
                 } else {
-                    if (a != EOF){
+                    if (a != EOF) {
                         scanner_unread(scanner, a);
                     }
                     return T_STRING;
@@ -641,57 +641,57 @@ int get_token(Scanner *scanner, String *s){
                 break;
 
             case STRING_LITERAL:
-                if (a == '"'){
+                if (a == '"') {
                     return T_STRING;
-                } else if (a == EOF || a == '\n'){
+                } else if (a == EOF || a == '\n') {
                     return T_ERROR;
-                } else if (a == '\\'){
+                } else if (a == '\\') {
                     state = ESCAPE;
                 } else {
-                    if (strAddChar(s, a) != 0){
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                 }
                 break;
 
             case LONG_STRING_LITERAL:
-                if (a == EOF){
+                if (a == EOF) {
                     return T_ERROR;
-                } else if (a == '"'){
+                } else if (a == '"') {
                     qoute_count++;
-                    if (qoute_count == 3){
+                    if (qoute_count == 3) {
                         return T_LONG_STRING;
                     }
                 } else {
-                    while (qoute_count > 0){
-                        if (strAddChar(s, '"') != 0){
+                    while (qoute_count > 0) {
+                        if (strAddChar(s, '"') != 0) {
                             return T_INTERNAL_ERROR;
                         }
                         qoute_count--;
                     }
 
-                    if (strAddChar(s, a) != 0){
+                    if (strAddChar(s, a) != 0) {
                         return T_INTERNAL_ERROR;
                     }
                 }
                 break;
 
             case ESCAPE:
-                if (a == 'n'){
+                if (a == 'n') {
                     a = '\n';
-                } else if (a == 'r'){
+                } else if (a == 'r') {
                     a = '\r';
-                } else if (a == '"'){
+                } else if (a == '"') {
                     a = '\"';
-                } else if (a == 't'){
+                } else if (a == 't') {
                     a = '\t';
-                } else if (a == '\\'){
+                } else if (a == '\\') {
                     a = '\\';
                 } else {
                     return T_ERROR;
                 }
 
-                if (strAddChar(s, a) != 0){
+                if (strAddChar(s, a) != 0) {
                     return T_INTERNAL_ERROR;
                 }
 
