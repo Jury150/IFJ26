@@ -77,7 +77,7 @@ static bool stack_push(PrecedenceStack *stack, StackItem item) {
         if (new_capacity == 0 ) {
           new_capacity =64;
         } else {
-                size_t new_capacity = new_capacity + 64;
+                new_capacity += 64;
             }
         if (new_capacity < stack->capacity) // kontrola pretecenia alokovanej pamate
         {
