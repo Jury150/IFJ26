@@ -161,8 +161,8 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
 
             if (n >= 2 && !items[n - 2].is_expression && // ak su prazdne zatvorky ( )
                 items[n - 2].terminal == LEFT_PAREN) {
-                stack->length -= 2;
-                return stack_push(stack, expression_item());
+               
+                return false;
             }
 
             return false;
@@ -213,7 +213,7 @@ int parse_expression(Parser *parser) { // telo parsera
     bool expects_operand = true; // kvoli unarnemu minus
     int result = 2;  // syntakticka chyba keby sa nepodarilo
 
-    if (!stack_push(&stack, terminal_item(END))) { // vkladanie $ na zaciatok stacku ak nepodari tak chyba 2
+    if (!stack_push(&stack, terminal_item(END))) { // vkladanie $ na zaciatok stacku ak nepodari tak chyba 99
         free(stack.items);
         return 99;
     }
