@@ -473,9 +473,13 @@ int parse_statement(Parser *parser, Node **out) {
                 return parse_funcall_after_identifier(parser, stmt, out);
             }
 
-            node_free(stmt);
-            syntax_error(parser, "neocakavany token");
-            return 2;
+            if (parser->scanner->token.indent == 0) {
+                node_free(stmt);
+                syntax_error(parser, "neocakavany token");
+                return 2;
+            }
+            *out = stmt;
+            return 0;
         }
 
         default: return parse_expression(parser, out);
@@ -488,6 +492,9 @@ int parse_next_statement(Parser *parser, Node *block) {
     while (match(parser, T_EOL)) {}
 
     if (check(parser, T_EOF) || check(parser, KW_ELSE)) return 0;
+
+    if (parser->scanner->token.indent == 0 &&
+        (check(parser, KW_DEF) || check(parser, T_MAIN_ANNOTATION))) return 0;
 
     Node *stmt = NULL;
     if (parse_statement(parser, &stmt) != 0) return 2;

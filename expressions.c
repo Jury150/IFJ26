@@ -49,7 +49,7 @@ static const PrecedenceAction precedence_table [SIZE][SIZE] = {
     /* "!=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* "(" */  {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
     /* ")" */  {F, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
-    /* "$" */  {S, S, S, S, S, F, S, S, S, S, S, S, F, F, S},
+    /* "$" */  {S, S, S, S, S, S, S, S, S, S, S, S, F, F, S},
     /* "i" */  {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}
 };
 
@@ -281,7 +281,21 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
         if (action == S ) {
             if (input_terminal == OPERAND) {
                 StackItem operand = terminal_item(OPERAND);
-                operand.node = operand_node(parser); // hodnotu treba zobrat pred consume
+                if (parser->current_token == T_IDENTIFICATOR) {
+                    operand.node = operand_node(parser);
+                    consume(parser);
+                    if (check(parser, T_LEFT_BRACKET)) {
+                        Node *call = node_new(NODE_FUNCALL, operand.node->value);
+                        node_free(operand.node);
+                        operand.node = NULL;
+                        if (parse_funcall_after_identifier(parser, call, &operand.node) != 0) {
+                            break;
+                        }
+                    }
+                } else {
+                    operand.node = operand_node(parser); // hodnotu treba zobrat pred consume
+                    consume(parser);
+                }
                 if (!stack_push(&stack, operand)) { // ak mame vstupe operand vlozime ho ako i na stack a ocakavame operator
                     node_free(operand.node);
                     break;
@@ -291,7 +305,7 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
                 if (input_terminal == END || !stack_push(&stack, terminal_item(input_terminal))) break;
                 expects_operand = input_terminal != RIGHT_PAREN;
             }
-            consume(parser); // nacita dalsi token
+            if (input_terminal != OPERAND) consume(parser); // nacita dalsi token
         } else if (action == E) {
             if (input_terminal != RIGHT_PAREN || !stack_push(&stack, terminal_item(RIGHT_PAREN))) break; // ocakava uzatvaraciu zatvorku
             expects_operand = false;

@@ -29,5 +29,6 @@ int parse_type(Parser* parser, Node** out);
 int parse_params(Parser* parser, Node** out);
 int parse_args(Parser* parser, Node** out);
 int parse_funcall(Parser* parser, Node** out);
+int parse_funcall_after_identifier(Parser* parser, Node* call, Node** out);
 
 #endif //IFJ26_PARSER_H
