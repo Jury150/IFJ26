@@ -806,6 +806,41 @@ int semantic_register_program(SemanticContext *context, const Node *program){
     return 0;
 }
 
+//static -> do hlavicky nepridavam
+//funkcia prevadza text operatora z AST na TOKEN
+static int semantic_operator_token(const char *text, Token *token_out){
+    if (text == NULL || token_out == NULL){
+        return 99;
+    }
+
+    static const struct {
+        const char *text;
+        Token token;
+    } operators[] = {
+        {"+", T_PLUS},
+        {"-", T_MINUS},
+        {"*", T_MULTIPLY},
+        {"/", T_DIVIDE},
+        {"<", T_LEFT_BEAK},
+        {"<=", T_LEFT_BEAK_EQUAL},
+        {">", T_RIGHT_BEAK},
+        {">=", T_RIGHT_BEAK_EQUAL},
+        {"==", T_DOUBLE_EQUAL},
+        {"!=", T_NOT_EQUAL}
+    };
+
+    size_t count = sizeof operators / sizeof operators[0];
+
+    for (size_t i = 0; i < count; i++){
+        if (strcmp(text, operators[i].text) == 0){
+            *token_out = operators[i].token;
+            return 0;
+        }
+    }
+
+    return 99;
+}
+
 //Druhy priechod
 //Urcovanie typu z AST
 //Najprv tu su iba literaly a identifikatory 
@@ -823,6 +858,60 @@ int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType
 
     if (stack == NULL || node == NULL){
         return 99;
+    }
+
+    //pridanie rozpoznania unarneho minusu
+    //najprv rekurzivne zistim typ 'x' cez hash
+    //potom existujuca 'semantic_unary_type'
+    //overi ze ide o cislo
+    if (node->type == NODE_UNARY_MINUS){
+        if (node->count != 1 || node->children == NULL){
+            return 99;
+        }
+
+        DataType operand_type;
+        int result = semantic_expression_type(stack, node->children[0], &operand_type);
+
+        if (result != 0){
+            return result;
+        }
+
+        return semantic_unary_type(T_MINUS, operand_type, type_out);
+    }
+
+    //pridanie binarnych vyrazov
+    if (node->type == NODE_BINOP){
+        if (node->count != 2 || node->children == NULL){
+            return 99;
+        }
+
+        Token op;
+        int result = semantic_operator_token(node->value, &op);
+
+        if (result != 0){
+            return result;
+        }
+
+        DataType left_type;
+        DataType right_type;
+
+        result = semantic_expression_type(stack, node->children[0], &left_type);
+
+        if (result != 0){
+            return result;
+        }
+
+        result = semantic_expression_type(stack, node->children[1], &right_type);
+
+        if (result != 0){
+            return result;
+        }
+
+        if (op == T_PLUS || op == T_MINUS || op == T_MULTIPLY || op == T_DIVIDE){
+            return semantic_arithmetic_type(op, left_type, right_type, type_out);
+        }
+
+        return semantic_comparison_type(op, left_type, right_type, type_out);
     }
 
     if (node->count != 0 || node->value == NULL){
@@ -848,4 +937,39 @@ int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType
         default:
             return 99;
     }
+}
+
+//typovanie vyrazov pri deklaracii premennej z AST
+//1. precita uvedeny typ -> pri neuvedenom = TYPE_UNKNOWN
+//2. zisti typ inicializacneho vyrazu
+//3. 'semantic_declare_variable' overi kompatibilitu + vlozi symbol do hash tabulky
+//0 -> uspech
+//3 -> nedefinovane meno v inicializacii
+//4 -> redefinicia
+//6 -> typova chyba
+//99 -> interna chyba
+int semantic_declare_variable_ast(ScopeStack *stack, const Node *node){
+    if (stack == NULL || node == NULL){
+        return 99;
+    }
+
+    if ((node->type != NODE_VAR && node->type != NODE_VAL) || node->value == NULL || node->count != 2 || node->children == NULL){
+        return 99;
+    }
+
+    DataType declared_type;
+    int result = semantic_read_type(node->children[0], &declared_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    DataType value_type;
+    result = semantic_expression_type(stack, node->children[1], &value_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    return semantic_declare_variable(stack, node->value, declared_type, value_type, node->type == NODE_VAR);
 }

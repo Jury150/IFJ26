@@ -77,4 +77,6 @@ int semantic_register_program(SemanticContext *context, const Node *program);
 
 int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType *type_out);
 
+int semantic_declare_variable_ast(ScopeStack *stack, const Node *node);
+
 #endif
