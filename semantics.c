@@ -664,3 +664,188 @@ int semantic_check_body_result(Symbol *function, DataType result_type){
 
     return semantic_type_compatible(info->return_type, result_type) ? 0 : 6;
 }
+
+//Prevod uzla na nejaky konkretny typ
+//Pri neuvedenom type -> TYPE_UNKNOWN
+//99 -> nespravna struktura AST / pouzitie API
+int semantic_read_type(const Node *node, DataType *type_out){
+    if (type_out == NULL){
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (node == NULL || node->type != NODE_TYPE){
+        return 99;
+    }
+
+    if (node->value == NULL){
+        return 0;
+    }
+
+    if (strcmp(node->value, "Int") == 0){
+        *type_out = TYPE_INT;
+    } else if (strcmp(node->value, "Double") == 0){
+        *type_out = TYPE_DOUBLE;
+    } else if (strcmp(node->value, "String") == 0){
+        *type_out = TYPE_STRING;
+    } else if (strcmp(node->value, "Unit") == 0){
+        *type_out = TYPE_UNIT;
+    } else {
+        return 99;
+    }
+
+    return 0;
+}
+
+//Cita z AST a zapisuje do tabulky symbolov
+//AST NEMENI A NEUVOLNUJE
+//0 -> signatura zaregistrovana
+//4 -> duplicitne meno / dalsia anotacia '@main'
+//6 -> nepovoleny alebo neurceny typ parametra
+//99 -> interna chyba
+int semantic_register_function_ast(SemanticContext *context, const Node *node){
+    if (node == NULL || node->value == NULL){
+        return 99;
+    }
+
+    Scope *global = context->scopes.top;
+
+    if (global == NULL || global->parent != NULL){
+        return 99;
+    }
+
+    const Node *params = NULL;
+    const Node *type_node = NULL;
+
+    if (node->type == NODE_FUNDEF && node->count == 3){
+        params = node->children[0];
+        type_node = node->children[1];
+
+        if (params == NULL || params->type != NODE_PARAMS){
+            return 99;
+        }
+    } else if (node->type == NODE_MAIN && node->count == 2){
+        type_node = node->children[0];
+    } else {
+        return 99;
+    }
+
+    DataType return_type;
+    int result = semantic_read_type(type_node, &return_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    result = semantic_declare_function(&context->scopes, node->value, return_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    Symbol *function = scope_find_current(&context->scopes, node->value);
+
+    if (params != NULL){
+        for (size_t i = 0; i < params->count; i++){
+            const Node *param = params->children[i];
+
+            if (param == NULL || param->type != NODE_PARAM || param->value == NULL || param->count != 1){
+                return 99;
+            }
+
+            DataType param_type;
+            result = semantic_read_type(param->children[0], &param_type);
+
+            if (result != 0){
+                return result;
+            }
+
+            result = semantic_add_parameter(function, param_type);
+
+            if (result != 0){
+                return result;
+            }
+        }
+    }
+
+    if (node->type == NODE_MAIN){
+        return semantic_mark_main(context, function);
+    }
+
+    return 0;
+}
+
+//prechadza vsetky funkcie v AST a ulozi ich signatury do hash tabulky
+//1. overi koren NODE_PROGRAM a globalny rozsah
+//2. prejde jeho potomkov
+//3. pre kazdeho zavola funkciu 'semantic_register_function_ast'
+//4. pri prvej chybe ju vrati volajucemu
+//0 -> uspesna registracia
+//4 -> prebera z funkcie 'semantic_register_function'
+//99 -> interna chyba (nespravny koren / rozsah)
+int semantic_register_program(SemanticContext *context, const Node *program){
+    if (program == NULL || program->type != NODE_PROGRAM){
+        return 99;
+    }
+
+    Scope *global = context->scopes.top;
+
+    if (global == NULL || global->parent != NULL){
+        return 99;
+    }
+
+    for (size_t i = 0; i < program->count; i++){
+        int result = semantic_register_function_ast(context, program->children[i]);
+
+        if (result != 0){
+            return result;
+        }
+    }
+
+    return 0;
+}
+
+//Druhy priechod
+//Urcovanie typu z AST
+//Najprv tu su iba literaly a identifikatory 
+//Potom sa doplni dalsie
+//0 -> uspesne urceny typ
+//3 -> pouzita premenna existuje
+//6 -> meno neoznacuje premennu alebo jej typ nie je urceny
+//99 -> interna chyba / zatial nepodporovany typ 
+int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType *type_out){
+    if (type_out == NULL){
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (stack == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->count != 0 || node->value == NULL){
+        return 99;
+    }
+
+    switch(node->type){
+        case NODE_INT:
+            *type_out = TYPE_INT;
+            return 0;
+
+        case NODE_DOUBLE:
+            *type_out = TYPE_DOUBLE;
+            return 0;
+
+        case NODE_STRING:
+            *type_out = TYPE_STRING;
+            return 0;
+
+        case NODE_IDENTIFIER:
+            return semantic_get_variable_type(stack, node->value, type_out);
+
+        default:
+            return 99;
+    }
+}

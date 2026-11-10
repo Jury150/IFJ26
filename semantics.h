@@ -69,4 +69,12 @@ int semantic_leave_function(SemanticContext *context);
 
 int semantic_check_body_result(Symbol *function, DataType result_type);
 
+int semantic_read_type(const Node *node, DataType *type_out);
+
+int semantic_register_function_ast(SemanticContext *contex, const Node *node);
+
+int semantic_register_program(SemanticContext *context, const Node *program);
+
+int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType *type_out);
+
 #endif
