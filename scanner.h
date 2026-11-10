@@ -14,7 +14,8 @@
 #include "str_manage.h"
 
 typedef enum {
-    E_LEADING_TAB
+    E_LEADING_TAB,
+    E_INVALID_CHARACTER
 } LexerError;
 
 typedef struct {

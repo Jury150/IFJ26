@@ -9,6 +9,9 @@ int lexer_error(Scanner* scanner) {
         case E_LEADING_TAB:
             msg = "Tabulator na zaciatku riadku";
             break;
+        case E_INVALID_CHARACTER:
+            msg = "Neplatny znak";
+            break;
         default:
             msg = "Neznama chyba lexera";
             break;

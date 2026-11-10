@@ -318,6 +318,7 @@ int get_token(Scanner *scanner, String *s) {
                     }
                     state = DOT_START;
                 } else {
+                    scanner->error_type = E_INVALID_CHARACTER;
                     return T_ERROR;
                 }
                 break;
