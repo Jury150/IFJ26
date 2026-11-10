@@ -8,6 +8,7 @@
 #define IFJ26_PARSER_H
 
 #include "scanner.h"
+#include "ast.h"
 
 typedef struct {
     Scanner* scanner;
@@ -15,6 +16,7 @@ typedef struct {
     Token previous_token;
     String token_attribute;
     int error_code;
+    Node* ast;
 } Parser;
 
 typedef char* Expr;
@@ -23,9 +25,9 @@ bool check(const Parser *parser, Token token);
 int parser_init(Parser* parser, Scanner* scanner, String* attribute);
 int parse_program(Parser* parser);
 int parse_prolog(Parser* parser);
-int parse_type(Parser* parser);
-int parse_params(Parser* parser);
-int parse_args(Parser* parser);
-int parse_funcall(Parser* parser);
+int parse_type(Parser* parser, Node** out);
+int parse_params(Parser* parser, Node** out);
+int parse_args(Parser* parser, Node** out);
+int parse_funcall(Parser* parser, Node** out);
 
 #endif //IFJ26_PARSER_H

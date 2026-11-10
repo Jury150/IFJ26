@@ -31,7 +31,9 @@ int main(void) {
     int result = parser_init(&parser, &scanner, &attribute);
     if (result == 0) result = parse_program(&parser);
 
-    strFree(&attribute);
+    node_free(parser.ast);
+    // parser si drzi zivu kopiu bufferu (scanner ho realokuje), uvolnuje sa ta
+    strFree(&parser.token_attribute);
     return result;
 }
 C_EOF
@@ -39,7 +41,7 @@ C_EOF
 if ! "$compiler" -std=c11 -Wall -Wextra -Werror -Wno-error=maybe-uninitialized \
     -I "$repo_dir" "$tmp_dir/parse_main.c" \
     "$repo_dir/scanner.c" "$repo_dir/parser.c" "$repo_dir/errors.c" \
-    "$repo_dir/str_manage.c" "$repo_dir/expressions.c" \
+    "$repo_dir/str_manage.c" "$repo_dir/expressions.c" "$repo_dir/ast.c" \
     -o "$tmp_dir/ifj-parse"; then
     printf '%sZostavenie parsera zlyhalo.%s\n' "$RED" "$RESET" >&2
     exit 70

@@ -13,4 +13,8 @@ add_executable(IFJ26
         parser.c
         parser.h
         expressions.c
-        expressions.h)
+        expressions.h
+        errors.c
+        errors.h
+        ast.c
+        ast.h)

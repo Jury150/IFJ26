@@ -9,6 +9,7 @@
 
 #include "parser.h"
 
-int parse_expression(Parser *parser);
+int parse_expression(Parser *parser, Node **out);
+Node *operand_node(const Parser *parser);
 
 #endif

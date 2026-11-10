@@ -55,6 +55,7 @@ static const PrecedenceAction precedence_table [SIZE][SIZE] = {
 typedef struct {
     bool is_expression;
     int terminal;
+    Node *node; // uzol AST (operand alebo zredukovany vyraz), inak NULL
 } StackItem;
 
 typedef struct {
@@ -64,11 +65,40 @@ typedef struct {
 } PrecedenceStack;
 
 static StackItem terminal_item(int terminal) { // vytvara terminal
-    return (StackItem){.is_expression = false, .terminal = terminal};
+    return (StackItem){.is_expression = false, .terminal = terminal, .node = NULL};
 }
 
-static StackItem expression_item(void) { // vytvara neterminal
-    return (StackItem){.is_expression = true, .terminal = -1};
+static StackItem expression_item(Node *node) { // vytvara neterminal
+    return (StackItem){.is_expression = true, .terminal = -1, .node = node};
+}
+
+static const char *op_text(int terminal) { // text operatora pre uzol NODE_BINOP
+    switch (terminal) {
+        case MULTIPLY: return "*";
+        case DIVIDE: return "/";
+        case PLUS: return "+";
+        case MINUS: return "-";
+        case LESS: return "<";
+        case LESS_EQUAL: return "<=";
+        case GREATER: return ">";
+        case GREATER_EQUAL: return ">=";
+        case EQUAL: return "==";
+        case NOT_EQUAL: return "!=";
+        default: return NULL;
+    }
+}
+
+Node *operand_node(const Parser *parser) { // list AST z aktualneho tokenu (pred consume)
+    int type;
+
+    switch (parser->current_token) {
+        case T_NUMBER: case T_ZERO: type = NODE_INT; break;
+        case T_DOUBLE: type = NODE_DOUBLE; break;
+        case T_STRING: case T_LONG_STRING: type = NODE_STRING; break;
+        default: type = NODE_IDENTIFIER; break;
+    }
+
+    return node_new(type, parser->token_attribute.str);
 }
 static bool stack_push(PrecedenceStack *stack, StackItem item) {
     if (stack->length == stack->capacity) {
@@ -148,15 +178,16 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
 
         // Operand: i -> E
         if (!items[n - 1].is_expression && items[n - 1].terminal == OPERAND) { // ak vrch stacku nie je E a je to terminal
-            items[n - 1] = expression_item(); // nahradi za E
+            items[n - 1] = expression_item(items[n - 1].node); // nahradi za E, uzol operandu ostava
             return true;
         }
         // zatvorkovy vyraz (E) -> E
         if (!items[n - 1].is_expression && items[n - 1].terminal == RIGHT_PAREN) { // ak nie je vrch netermnal a je to prava zatvorka
             if (n >= 3 && !items[n - 3].is_expression && // kontrola n=3 lebo ( E )
                 items[n - 3].terminal == LEFT_PAREN && items[n - 2].is_expression) {
+                Node *inner = items[n - 2].node; // zatvorky uzol nevytvaraju
                 stack->length -= 3;
-                return stack_push(stack, expression_item()); // zmensi zasobnik o tri a vraca neterminal zredukovany
+                return stack_push(stack, expression_item(inner)); // zmensi zasobnik o tri a vraca neterminal zredukovany
             }
 
             if (n >= 2 && !items[n - 2].is_expression && // ak su prazdne zatvorky ( )
@@ -174,8 +205,10 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
 
         // unarne minus E -> E
         if (n >= 2 && !items[n - 2].is_expression && items[n - 2].terminal == UNARY_MINUS) { // ak druhe nieje neterminal ale je tam unarne minus za E
+            Node *unary = node_new(NODE_UNARY_MINUS, NULL);
+            node_add(unary, items[n - 1].node);
             stack->length -= 2;
-            return stack_push(stack, expression_item());
+            return stack_push(stack, expression_item(unary));
         }
 
         // redukcia dvoch neterminalov na jeden E * E -> E
@@ -193,8 +226,11 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
             items[n - 2].terminal == GREATER_EQUAL ||
             items[n - 2].terminal == EQUAL ||
             items[n - 2].terminal == NOT_EQUAL)) {
+            Node *binop = node_new(NODE_BINOP, op_text(items[n - 2].terminal));
+            node_add(binop, items[n - 3].node);
+            node_add(binop, items[n - 1].node);
             stack->length -= 3;
-            return stack_push(stack, expression_item());
+            return stack_push(stack, expression_item(binop));
         }
 
        
@@ -208,10 +244,11 @@ static bool expression_is_complete(const PrecedenceStack *stack) { // overenie c
            stack->items[1].is_expression;
 }
 
-int parse_expression(Parser *parser) { // telo parsera
+int parse_expression(Parser *parser, Node **out) { // telo parsera
     PrecedenceStack stack = {0};
     bool expects_operand = true; // kvoli unarnemu minus
     int result = 2;  // syntakticka chyba keby sa nepodarilo
+    *out = NULL;
 
     if (!stack_push(&stack, terminal_item(END))) { // vkladanie $ na zaciatok stacku ak nepodari tak chyba 99
         free(stack.items);
@@ -242,7 +279,12 @@ int parse_expression(Parser *parser) { // telo parsera
         // implementacia akcii
         if (action == S ) {
             if (input_terminal == OPERAND) {
-                if (!stack_push(&stack, terminal_item(OPERAND))) break; // ak mame vstupe operand vlozime ho ako i na stack a ocakavame operator
+                StackItem operand = terminal_item(OPERAND);
+                operand.node = operand_node(parser); // hodnotu treba zobrat pred consume
+                if (!stack_push(&stack, operand)) { // ak mame vstupe operand vlozime ho ako i na stack a ocakavame operator
+                    node_free(operand.node);
+                    break;
+                }
                 expects_operand = false;
             } else {
                 if (input_terminal == END || !stack_push(&stack, terminal_item(input_terminal))) break;
@@ -259,6 +301,12 @@ int parse_expression(Parser *parser) { // telo parsera
             break;
         }
     }
+
+    if (result == 0) {
+        *out = stack.items[1].node; // vysledny strom vyrazu
+        stack.items[1].node = NULL;
+    }
+    for (size_t i = 0; i < stack.length; i++) node_free(stack.items[i].node); // pri chybe uvolni rozpracovane uzly
 
     free(stack.items);
 

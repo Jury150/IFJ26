@@ -78,20 +78,35 @@ int expect(Parser *parser, Token token) {
     return 0;
 }
 
-int parse_block(Parser *parser);
-int parse_statement(Parser *parser);
-int parse_next_statement(Parser *parser);
-int parse_if(Parser *parser);
-int parse_while(Parser *parser);
-int parse_var(Parser *parser);
-int parse_val(Parser *parser);
+int parse_block(Parser *parser, Node **out);
+int parse_statement(Parser *parser, Node **out);
+int parse_next_statement(Parser *parser, Node *block);
+int parse_if(Parser *parser, Node **out);
+int parse_while(Parser *parser, Node **out);
+int parse_var(Parser *parser, Node **out);
+int parse_val(Parser *parser, Node **out);
+
+/*---*
+ | Textovy nazov typu pre uzol NODE_TYPE
+ *---*/
+static const char *type_name(Token token) {
+    switch (token) {
+        case KW_STRING: return "String";
+        case KW_UNIT: return "Unit";
+        case KW_INT: return "Int";
+        case KW_DOUBLE: return "Double";
+        default: return NULL;
+    }
+}
 
 int parser_init(Parser *parser, Scanner *scanner, String *attribute) {
     parser->scanner = scanner;
-    parser->token_attribute = *attribute;
     parser->previous_token = T_ERROR;
     parser->error_code = 0;
+    parser->ast = NULL;
     parser->current_token = (Token)get_token(scanner, attribute);
+    // kopia az po get_token, inak by ukazovatel na buffer po realloc visel
+    parser->token_attribute = *attribute;
 
     if (parser->current_token == T_ERROR) {
         parser->error_code = 1;
@@ -101,9 +116,12 @@ int parser_init(Parser *parser, Scanner *scanner, String *attribute) {
     return parser->current_token == T_INTERNAL_ERROR ? 1 : 0;
 }
 
-int parse_type(Parser *parser) {
+int parse_type(Parser *parser, Node **out) {
+    *out = NULL;
+
     switch (parser->current_token) {
         case KW_STRING: case KW_UNIT: case KW_INT: case KW_DOUBLE:
+            *out = node_new(NODE_TYPE, type_name(parser->current_token));
             consume(parser);
             return 0;
 
@@ -127,188 +145,465 @@ int parse_prolog(Parser *parser) {
     return 0;
 }
 
-int parse_next_params(Parser *parser) {
+int parse_next_params(Parser *parser, Node *params) {
     if (!match(parser, T_COMMA)) return 0;
 
-    if (expect(parser, T_IDENTIFICATOR) != 0 || expect(parser, T_COLON) != 0 ||
-        parse_type(parser) != 0) return 2;
-
-    return parse_next_params(parser);
-}
-
-int parse_params(Parser *parser) {
-    if (check(parser, T_RIGHT_BRACKET)) return 0;
+    Node *param = node_new(NODE_PARAM, parser->token_attribute.str);
+    Node *type = NULL;
 
     if (expect(parser, T_IDENTIFICATOR) != 0 || expect(parser, T_COLON) != 0 ||
-        parse_type(parser) != 0) return 2;
-
-    return parse_next_params(parser);
-}
-
-int parse_next_args(Parser *parser) {
-    if (!match(parser, T_COMMA)) return 0;
-
-    switch (parser->current_token) {
-        case T_IDENTIFICATOR: case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING:
-            consume(parser);
-            break;
-
-        default:
-            return syntax_error(parser, "literal alebo identifikator");
+        parse_type(parser, &type) != 0) {
+        node_free(param);
+        return 2;
     }
 
-    return parse_next_args(parser);
+    node_add(param, type);
+    node_add(params, param);
+
+    return parse_next_params(parser, params);
 }
 
-int parse_args(Parser *parser) {
-    if (check(parser, T_RIGHT_BRACKET)) return 0;
+int parse_params(Parser *parser, Node **out) {
+    *out = NULL;
+    Node *params = node_new(NODE_PARAMS, NULL);
 
-    switch (parser->current_token) {
-        case T_IDENTIFICATOR: case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING:
-            consume(parser);
-            break;
-
-        default:
-            return syntax_error(parser, "literal alebo identifikator");
+    if (check(parser, T_RIGHT_BRACKET)) {
+        *out = params;
+        return 0;
     }
 
-    return parse_next_args(parser);
-}
+    Node *param = node_new(NODE_PARAM, parser->token_attribute.str);
+    Node *type = NULL;
 
-int parse_funcall_after_identifier(Parser *parser) {
-    if (expect(parser, T_LEFT_BRACKET) != 0 || parse_args(parser) != 0 ||
-        expect(parser, T_RIGHT_BRACKET) != 0) return 2;
+    if (expect(parser, T_IDENTIFICATOR) != 0 || expect(parser, T_COLON) != 0 ||
+        parse_type(parser, &type) != 0) {
+        node_free(param);
+        node_free(params);
+        return 2;
+    }
 
+    node_add(param, type);
+    node_add(params, param);
+
+    int result = parse_next_params(parser, params);
+    if (result != 0) {
+        node_free(params);
+        return result;
+    }
+
+    *out = params;
     return 0;
 }
 
-int parse_funcall(Parser *parser) {
-    if (expect(parser, T_IDENTIFICATOR) != 0) return 2;
+int parse_next_args(Parser *parser, Node *args) {
+    if (!match(parser, T_COMMA)) return 0;
 
-    return parse_funcall_after_identifier(parser);
+    switch (parser->current_token) {
+        case T_IDENTIFICATOR: case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING:
+            node_add(args, operand_node(parser));
+            consume(parser);
+            break;
+
+        default:
+            return syntax_error(parser, "literal alebo identifikator");
+    }
+
+    return parse_next_args(parser, args);
 }
 
-int parse_var(Parser *parser) {
-    if (expect(parser, KW_VAR) != 0 || expect(parser, T_IDENTIFICATOR) != 0) return 2;
+int parse_args(Parser *parser, Node **out) {
+    *out = NULL;
+    Node *args = node_new(NODE_ARGS, NULL);
 
-    if (match(parser, T_COLON) && parse_type(parser) != 0) return 2;
+    if (check(parser, T_RIGHT_BRACKET)) {
+        *out = args;
+        return 0;
+    }
 
-    if (expect(parser, T_EQUAL) != 0) return 2;
+    switch (parser->current_token) {
+        case T_IDENTIFICATOR: case T_NUMBER: case T_ZERO: case T_DOUBLE: case T_STRING: case T_LONG_STRING:
+            node_add(args, operand_node(parser));
+            consume(parser);
+            break;
 
-    return parse_expression(parser);
+        default:
+            node_free(args);
+            return syntax_error(parser, "literal alebo identifikator");
+    }
+
+    int result = parse_next_args(parser, args);
+    if (result != 0) {
+        node_free(args);
+        return result;
+    }
+
+    *out = args;
+    return 0;
 }
 
-int parse_val(Parser *parser) {
-    if (expect(parser, KW_VAL) != 0 || expect(parser, T_IDENTIFICATOR) != 0) return 2;
+/*---*
+ | call = uz vytvoreny uzol NODE_FUNCALL s menom funkcie (funkcia ho prebera)
+ *---*/
+int parse_funcall_after_identifier(Parser *parser, Node *call, Node **out) {
+    *out = NULL;
+    Node *args = NULL;
 
-    if (match(parser, T_COLON) && parse_type(parser) != 0) return 2;
+    if (expect(parser, T_LEFT_BRACKET) != 0 || parse_args(parser, &args) != 0 ||
+        expect(parser, T_RIGHT_BRACKET) != 0) {
+        node_free(args);
+        node_free(call);
+        return 2;
+    }
 
-    if (expect(parser, T_EQUAL) != 0) return 2;
-
-    return parse_expression(parser);
+    node_add(call, args);
+    *out = call;
+    return 0;
 }
 
-int parse_assign_after_identifier(Parser *parser) {
-    if (expect(parser, T_EQUAL) != 0) return 2;
+int parse_funcall(Parser *parser, Node **out) {
+    *out = NULL;
+    Node *call = node_new(NODE_FUNCALL, parser->token_attribute.str);
 
-    return parse_expression(parser);
+    if (expect(parser, T_IDENTIFICATOR) != 0) {
+        node_free(call);
+        return 2;
+    }
+
+    return parse_funcall_after_identifier(parser, call, out);
 }
 
-int parse_if(Parser *parser) {
-    if (expect(parser, KW_IF) != 0 || parse_expression(parser) != 0 ||
+int parse_var(Parser *parser, Node **out) {
+    *out = NULL;
+
+    if (expect(parser, KW_VAR) != 0) return 2;
+
+    Node *var = node_new(NODE_VAR, parser->token_attribute.str);
+    Node *type = NULL;
+    Node *expr = NULL;
+
+    if (expect(parser, T_IDENTIFICATOR) != 0) {
+        node_free(var);
+        return 2;
+    }
+
+    if (match(parser, T_COLON) && parse_type(parser, &type) != 0) {
+        node_free(var);
+        return 2;
+    }
+
+    if (type == NULL) type = node_new(NODE_TYPE, NULL); // typ neuvedeny
+    node_add(var, type);
+
+    if (expect(parser, T_EQUAL) != 0) {
+        node_free(var);
+        return 2;
+    }
+
+    int result = parse_expression(parser, &expr);
+    if (result != 0) {
+        node_free(var);
+        return result;
+    }
+
+    node_add(var, expr);
+    *out = var;
+    return 0;
+}
+
+int parse_val(Parser *parser, Node **out) {
+    *out = NULL;
+
+    if (expect(parser, KW_VAL) != 0) return 2;
+
+    Node *val = node_new(NODE_VAL, parser->token_attribute.str);
+    Node *type = NULL;
+    Node *expr = NULL;
+
+    if (expect(parser, T_IDENTIFICATOR) != 0) {
+        node_free(val);
+        return 2;
+    }
+
+    if (match(parser, T_COLON) && parse_type(parser, &type) != 0) {
+        node_free(val);
+        return 2;
+    }
+
+    if (type == NULL) type = node_new(NODE_TYPE, NULL); // typ neuvedeny
+    node_add(val, type);
+
+    if (expect(parser, T_EQUAL) != 0) {
+        node_free(val);
+        return 2;
+    }
+
+    int result = parse_expression(parser, &expr);
+    if (result != 0) {
+        node_free(val);
+        return result;
+    }
+
+    node_add(val, expr);
+    *out = val;
+    return 0;
+}
+
+/*---*
+ | assign = uz vytvoreny uzol NODE_ASSIGN s menom premennej (funkcia ho prebera)
+ *---*/
+int parse_assign_after_identifier(Parser *parser, Node *assign, Node **out) {
+    *out = NULL;
+
+    if (expect(parser, T_EQUAL) != 0) {
+        node_free(assign);
+        return 2;
+    }
+
+    Node *expr = NULL;
+    int result = parse_expression(parser, &expr);
+    if (result != 0) {
+        node_free(assign);
+        return result;
+    }
+
+    node_add(assign, expr);
+    *out = assign;
+    return 0;
+}
+
+int parse_if(Parser *parser, Node **out) {
+    *out = NULL;
+    Node *cond = NULL;
+    Node *then_block = NULL;
+    Node *else_block = NULL;
+
+    if (expect(parser, KW_IF) != 0 || parse_expression(parser, &cond) != 0 ||
         expect(parser, KW_THEN) != 0 || expect(parser, T_EOL) != 0 ||
-        parse_block(parser) != 0 || expect(parser, KW_ELSE) != 0 ||
-        expect(parser, T_EOL) != 0) return 2;
+        parse_block(parser, &then_block) != 0 || expect(parser, KW_ELSE) != 0 ||
+        expect(parser, T_EOL) != 0) {
+        node_free(cond);
+        node_free(then_block);
+        return 2;
+    }
 
-    return parse_block(parser);
+    int result = parse_block(parser, &else_block);
+    if (result != 0) {
+        node_free(cond);
+        node_free(then_block);
+        return result;
+    }
+
+    Node *node = node_new(NODE_IF, NULL);
+    node_add(node, cond);
+    node_add(node, then_block);
+    node_add(node, else_block);
+    *out = node;
+    return 0;
 }
 
-int parse_while(Parser *parser) {
-    if (expect(parser, KW_WHILE) != 0 || parse_expression(parser) != 0 ||
-        expect(parser, KW_DO) != 0 || expect(parser, T_EOL) != 0) return 2;
+int parse_while(Parser *parser, Node **out) {
+    *out = NULL;
+    Node *cond = NULL;
+    Node *body = NULL;
 
-    return parse_block(parser);
+    if (expect(parser, KW_WHILE) != 0 || parse_expression(parser, &cond) != 0 ||
+        expect(parser, KW_DO) != 0 || expect(parser, T_EOL) != 0) {
+        node_free(cond);
+        return 2;
+    }
+
+    int result = parse_block(parser, &body);
+    if (result != 0) {
+        node_free(cond);
+        return result;
+    }
+
+    Node *node = node_new(NODE_WHILE, NULL);
+    node_add(node, cond);
+    node_add(node, body);
+    *out = node;
+    return 0;
 }
 
-int parse_return(Parser *parser) {
+int parse_return(Parser *parser, Node **out) {
+    *out = NULL;
+
     if (expect(parser, KW_RETURN) != 0) return 2;
 
-    return check(parser, T_EOL) ? 0 : parse_expression(parser);
+    Node *ret = node_new(NODE_RETURN, NULL);
+
+    if (check(parser, T_EOL)) {
+        *out = ret;
+        return 0;
+    }
+
+    Node *expr = NULL;
+    int result = parse_expression(parser, &expr);
+    if (result != 0) {
+        node_free(ret);
+        return result;
+    }
+
+    node_add(ret, expr);
+    *out = ret;
+    return 0;
 }
 
-int parse_statement(Parser *parser) {
+int parse_statement(Parser *parser, Node **out) {
+    *out = NULL;
+
     switch (parser->current_token) {
-        case KW_VAR: return parse_var(parser);
-        case KW_VAL: return parse_val(parser);
-        case KW_RETURN: return parse_return(parser);
-        case KW_IF: return parse_if(parser);
-        case KW_WHILE: return parse_while(parser);
-        case T_IDENTIFICATOR:
+        case KW_VAR: return parse_var(parser, out);
+        case KW_VAL: return parse_val(parser, out);
+        case KW_RETURN: return parse_return(parser, out);
+        case KW_IF: return parse_if(parser, out);
+        case KW_WHILE: return parse_while(parser, out);
+        case T_IDENTIFICATOR: {
+            // meno si treba ulozit pred consume, typ uzla sa doplni nizsie
+            Node *stmt = node_new(NODE_IDENTIFIER, parser->token_attribute.str);
             consume(parser);
 
-            if (check(parser, T_EQUAL)) return parse_assign_after_identifier(parser);
+            if (check(parser, T_EQUAL)) {
+                stmt->type = NODE_ASSIGN;
+                return parse_assign_after_identifier(parser, stmt, out);
+            }
 
-            if (check(parser, T_LEFT_BRACKET)) return parse_funcall_after_identifier(parser);
+            if (check(parser, T_LEFT_BRACKET)) {
+                stmt->type = NODE_FUNCALL;
+                return parse_funcall_after_identifier(parser, stmt, out);
+            }
 
+            node_free(stmt);
             syntax_error(parser, "neocakavany token");
             return 2;
+        }
 
-        default: return parse_expression(parser);
+        default: return parse_expression(parser, out);
     }
 }
 
-int parse_next_statement(Parser *parser) {
+int parse_next_statement(Parser *parser, Node *block) {
     if (!match(parser, T_EOL)) return 0;
 
     while (match(parser, T_EOL)) {}
 
     if (check(parser, T_EOF) || check(parser, KW_ELSE)) return 0;
 
-    if (parse_statement(parser) != 0) return 2;
+    Node *stmt = NULL;
+    if (parse_statement(parser, &stmt) != 0) return 2;
+    node_add(block, stmt);
 
-    return parse_next_statement(parser);
+    return parse_next_statement(parser, block);
 }
 
-int parse_block(Parser *parser) {
+int parse_block(Parser *parser, Node **out) {
+    *out = NULL;
+
     if (check(parser, T_EOL) || check(parser, T_EOF) || check(parser, KW_ELSE)) return 2;
 
-    if (parse_statement(parser) != 0) return 2;
+    Node *block = node_new(NODE_BLOCK, NULL);
+    Node *stmt = NULL;
 
-    return parse_next_statement(parser);
+    if (parse_statement(parser, &stmt) != 0) {
+        node_free(block);
+        return 2;
+    }
+
+    node_add(block, stmt);
+
+    int result = parse_next_statement(parser, block);
+    if (result != 0) {
+        node_free(block);
+        return result;
+    }
+
+    *out = block;
+    return 0;
 }
 
-int parse_fundef(Parser *parser) {
-    if (expect(parser, KW_DEF) != 0 || expect(parser, T_IDENTIFICATOR) != 0 ||
-        expect(parser, T_LEFT_BRACKET) != 0 || parse_params(parser) != 0 ||
+int parse_fundef(Parser *parser, Node **out) {
+    *out = NULL;
+
+    if (expect(parser, KW_DEF) != 0) return 2;
+
+    Node *fn = node_new(NODE_FUNDEF, parser->token_attribute.str);
+    Node *params = NULL;
+    Node *type = NULL;
+    Node *body = NULL;
+
+    if (expect(parser, T_IDENTIFICATOR) != 0 ||
+        expect(parser, T_LEFT_BRACKET) != 0 || parse_params(parser, &params) != 0 ||
         expect(parser, T_RIGHT_BRACKET) != 0 || expect(parser, T_COLON) != 0 ||
-        parse_type(parser) != 0 || expect(parser, T_EQUAL) != 0) return 2;
+        parse_type(parser, &type) != 0 || expect(parser, T_EQUAL) != 0) {
+        node_free(params);
+        node_free(type);
+        node_free(fn);
+        return 2;
+    }
 
-    if (match(parser, T_EOL)) return parse_block(parser);
+    node_add(fn, params);
+    node_add(fn, type);
 
-    if (check(parser, T_IDENTIFICATOR)) return parse_funcall(parser);
+    int result;
+    if (match(parser, T_EOL)) result = parse_block(parser, &body);
+    else if (check(parser, T_IDENTIFICATOR)) result = parse_funcall(parser, &body);
+    else result = parse_expression(parser, &body);
 
-    return parse_expression(parser);
+    if (result != 0) {
+        node_free(fn);
+        return result;
+    }
+
+    node_add(fn, body);
+    *out = fn;
+    return 0;
 }
 
-int parse_mainfun(Parser *parser) {
+int parse_mainfun(Parser *parser, Node **out) {
+    *out = NULL;
+
     if (!match(parser, T_MAIN_ANNOTATION) &&
         (expect(parser, T_SIGN) != 0 || expect(parser, KW_MAIN) != 0)) return 2;
 
     while (match(parser, T_EOL)) {}
 
-    if (expect(parser, KW_DEF) != 0 || expect(parser, T_IDENTIFICATOR) != 0 ||
-        expect(parser, T_LEFT_BRACKET) != 0 || expect(parser, T_RIGHT_BRACKET) != 0 ||
-        expect(parser, T_COLON) != 0 || parse_type(parser) != 0 ||
-        expect(parser, T_EQUAL) != 0 || expect(parser, T_EOL) != 0) return 2;
+    if (expect(parser, KW_DEF) != 0) return 2;
 
-    return parse_block(parser);
+    Node *main_fn = node_new(NODE_MAIN, parser->token_attribute.str);
+    Node *type = NULL;
+    Node *body = NULL;
+
+    if (expect(parser, T_IDENTIFICATOR) != 0 ||
+        expect(parser, T_LEFT_BRACKET) != 0 || expect(parser, T_RIGHT_BRACKET) != 0 ||
+        expect(parser, T_COLON) != 0 || parse_type(parser, &type) != 0 ||
+        expect(parser, T_EQUAL) != 0 || expect(parser, T_EOL) != 0) {
+        node_free(type);
+        node_free(main_fn);
+        return 2;
+    }
+
+    node_add(main_fn, type);
+
+    int result = parse_block(parser, &body);
+    if (result != 0) {
+        node_free(main_fn);
+        return result;
+    }
+
+    node_add(main_fn, body);
+    *out = main_fn;
+    return 0;
 }
 
 /*---*
- |
+ | Pri uspechu ulozi koren AST do parser->ast, pri chybe je parser->ast NULL
  *---*/
 int parse_program(Parser *parser) {
     int result = 0;
+    Node *program = node_new(NODE_PROGRAM, NULL);
+    Node *child = NULL;
+
+    parser->ast = NULL;
 
     if (parse_prolog(parser) != 0) {
         result = 2;
@@ -316,31 +611,39 @@ int parse_program(Parser *parser) {
     }
 
     while (check(parser, KW_DEF)) {
-        if (parse_fundef(parser) != 0) {
+        if (parse_fundef(parser, &child) != 0) {
             result = 2;
             goto done;
         }
+        node_add(program, child);
 
         while (match(parser, T_EOL)) {}
     }
 
-    if (parse_mainfun(parser) != 0) {
+    if (parse_mainfun(parser, &child) != 0) {
         result = 2;
         goto done;
     }
+    node_add(program, child);
 
     while (match(parser, T_EOL)) {}
 
     while (check(parser, KW_DEF)) {
-        if (parse_fundef(parser) != 0) {
+        if (parse_fundef(parser, &child) != 0) {
             result = 2;
             goto done;
         }
+        node_add(program, child);
         while (match(parser, T_EOL)) {}
     }
 
     result = check(parser, T_EOF) ? 0 : 2;
 
 done:
-    return parser->error_code == 1 ? 1 : result;
+    result = parser->error_code == 1 ? 1 : result;
+
+    if (result == 0) parser->ast = program;
+    else node_free(program);
+
+    return result;
 }
