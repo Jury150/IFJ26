@@ -5,6 +5,7 @@
  *-------------------------------------------*/
 
 #include "expressions.h"
+#include "errors.h"
 
 #include <stdlib.h>
 
@@ -192,7 +193,7 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
 
             if (n >= 2 && !items[n - 2].is_expression && // ak su prazdne zatvorky ( )
                 items[n - 2].terminal == LEFT_PAREN) {
-               
+
                 return false;
             }
 
@@ -233,7 +234,7 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal, bo
             return stack_push(stack, expression_item(binop));
         }
 
-       
+
 
         return false;
 }
@@ -309,6 +310,8 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
     for (size_t i = 0; i < stack.length; i++) node_free(stack.items[i].node); // pri chybe uvolni rozpracovane uzly
 
     free(stack.items);
+
+    if (result == 2) syntax_error(parser, "divine intellect");
 
     return result;
 }
