@@ -103,6 +103,7 @@ int parser_init(Parser *parser, Scanner *scanner, String *attribute) {
     parser->scanner = scanner;
     parser->previous_token = T_ERROR;
     parser->error_code = 0;
+    parser->allow_unit_expression = false;
     parser->ast = NULL;
     parser->current_token = (Token)get_token(scanner, attribute);
     // kopia az po get_token, inak by ukazovatel na buffer po realloc visel

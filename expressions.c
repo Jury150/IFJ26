@@ -248,6 +248,7 @@ static bool expression_is_complete(const PrecedenceStack *stack) { // overenie c
 int parse_expression(Parser *parser, Node **out) { // telo parsera
     PrecedenceStack stack = {0};
     bool expects_operand = true; // kvoli unarnemu minus
+    size_t expression_indent = parser->scanner->token.indent;
     int result = 2;  // syntakticka chyba keby sa nepodarilo
     *out = NULL;
 
@@ -259,6 +260,7 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
     while (true) {
         if (check(parser, T_EOL) && stack_has_open_parenthesis(&stack)) { // kontrola konca riadku a neuzavretej zatvorky
             consume(parser);
+            if (parser->scanner->token.indent <= expression_indent) break;
             continue; // ak ano spapa (mnam mnam) koniec riadka a ide dalej
         }
 
