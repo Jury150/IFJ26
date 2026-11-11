@@ -16,6 +16,7 @@ typedef struct {
     Token previous_token;
     String token_attribute;
     int error_code;
+    bool allow_unit_expression;
     Node* ast;
 } Parser;
 

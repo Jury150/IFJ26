@@ -28,7 +28,8 @@ typedef enum {
     NODE_DOUBLE,       /* value = lexema                               */
     NODE_STRING,       /* value = obsah retazca                        */
     NODE_BINOP,        /* value = operator, [lavy, pravy]              */
-    NODE_UNARY_MINUS   /* [vyraz]                                      */
+    NODE_UNARY_MINUS,  /* [vyraz]                                      */
+    NODE_UNIT          /* literal ()                                   */
 } NodeType;
 
 typedef struct Node Node;

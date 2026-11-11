@@ -47,7 +47,7 @@ const char *node_type_name(int type) {
     static const char *names[] = {
         "PROGRAM", "FUNDEF", "MAIN", "PARAMS", "PARAM", "TYPE", "BLOCK",
         "VAR", "VAL", "ASSIGN", "IF", "WHILE", "RETURN", "FUNCALL", "ARGS",
-        "IDENTIFIER", "INT", "DOUBLE", "STRING", "BINOP", "UNARY_MINUS"
+        "IDENTIFIER", "INT", "DOUBLE", "STRING", "BINOP", "UNARY_MINUS", "UNIT"
     };
     if (type < 0 || (size_t)type >= sizeof names / sizeof names[0]) return "?";
     return names[type];

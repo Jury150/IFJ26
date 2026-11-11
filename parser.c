@@ -482,7 +482,12 @@ int parse_statement(Parser *parser, Node **out) {
             return 0;
         }
 
-        default: return parse_expression(parser, out);
+        default: {
+            parser->allow_unit_expression = true;
+            int result = parse_expression(parser, out);
+            parser->allow_unit_expression = false;
+            return result;
+        }
     }
 }
 
@@ -553,7 +558,6 @@ int parse_fundef(Parser *parser, Node **out) {
 
     int result;
     if (match(parser, T_EOL)) result = parse_block(parser, &body);
-    else if (check(parser, T_IDENTIFICATOR)) result = parse_funcall(parser, &body);
     else result = parse_expression(parser, &body);
 
     if (result != 0) {

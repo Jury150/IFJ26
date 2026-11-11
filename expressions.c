@@ -45,7 +45,7 @@ static const PrecedenceAction precedence_table [SIZE][SIZE] = {
     /* "<=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* ">" */  {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* ">=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-    /* "==" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, R},
+    /* "==" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* "!=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
     /* "(" */  {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
     /* ")" */  {F, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
@@ -307,6 +307,15 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
             }
             if (input_terminal != OPERAND) consume(parser); // nacita dalsi token
         } else if (action == E) {
+            if (parser->allow_unit_expression && input_terminal == RIGHT_PAREN && stack.length >= 2 &&
+                !stack.items[stack.length - 1].is_expression &&
+                stack.items[stack.length - 1].terminal == LEFT_PAREN) {
+                stack.length--;
+                if (!stack_push(&stack, expression_item(node_new(NODE_UNIT, NULL)))) break;
+                expects_operand = false;
+                consume(parser);
+                continue;
+            }
             if (input_terminal != RIGHT_PAREN || !stack_push(&stack, terminal_item(RIGHT_PAREN))) break; // ocakava uzatvaraciu zatvorku
             expects_operand = false;
             consume(parser);
