@@ -1416,3 +1416,135 @@ int semantic_while(SemanticContext *context, const Node *node, SemanticFlow *flo
     flow_out->type = TYPE_UNIT;
     return 0;
 }
+
+//spaja existujuce kontroly parametrov, blokov a navratov
+//otvori rozsah tela
+//vlozi parametre ako nemodifikovatelne premenne
+//skontroluje telo
+//overi alebo odvodi jeho vysledny typ
+//zatvori rozsah pri chybe
+//zaverecny riadok zachova povodnu chybu analyzy
+//ak analyza presla -> vrati vysledok zatvorenia rozsahu
+int semantic_function_body(SemanticContext *context, const Node *node){
+    if (context == NULL || node == NULL || node->value == NULL){
+        return 99;
+    }
+
+    if (node->children == NULL){
+        return 99;
+    }
+
+    const Node *params = NULL;
+    const Node *body = NULL;
+
+    if (node->type == NODE_FUNDEF && node->count == 3){
+        params = node->children[0];
+        body = node->children[2];
+
+        if (params == NULL || params->type != NODE_PARAMS || (params->count > 0 && params->children == NULL)){
+            return 99;
+        }
+    } else if (node->type == NODE_MAIN && node->count == 2){
+        body = node->children[1];
+    } else {
+        return 99;
+    }
+
+    if (body == NULL){
+        return 99;
+    }
+
+    Symbol *function = scope_find_current(&context->scopes, node->value);
+    int result = semantic_enter_function(context, function);
+
+    if (result != 0){
+        return result;
+    }
+
+    if (params != NULL){
+        for (size_t i = 0; i < params->count; i++){
+            const Node *param = params->children[i];
+
+            if (param == NULL || param->type != NODE_PARAM || param->value == NULL || param->count != 1 || param->children == NULL){
+                result = 99;
+                break;
+            }
+
+            DataType type;
+            result = semantic_read_type(param->children[0], &type);
+
+            if (result != 0){
+                break;
+            }
+
+            result = semantic_declare_parameter(&context->scopes, param->value, type);
+
+            if (result != 0){
+                break;
+            }
+        }
+    }
+
+    SemanticFlow flow = {
+        .type = TYPE_UNKNOWN,
+        .falls_through = true,
+        .requires_explicit_unit = false
+    };
+
+    if (result == 0){
+        if (body->type == NODE_BLOCK){
+            result = semantic_block(context, body, false, &flow);
+        } else {
+            result = semantic_statement(context, body, &flow);
+        }
+    }
+
+    if (result == 0 && flow.falls_through){
+        const FunctionInfo *info = &function->data.function;
+
+        if (flow.requires_explicit_unit && (!info->has_explicit_return_type || info->return_type != TYPE_UNIT)){
+            result = 6;
+        } else {
+            result = semantic_check_body_result(function, flow.type);
+        }
+    }
+
+    int leave_result = semantic_leave_function(context);
+
+    return result != 0 ? result : leave_result;
+}
+
+//vstup do semantickej analyzy programu
+//riadi existujuce mensie kontroly
+int semantic_analyze(Node *program){
+    if (program == NULL || program->type != NODE_PROGRAM){
+        return 99;
+    }
+
+    SemanticContext context;
+    int result = semantic_init(&context);
+
+    if (result != 0){
+        return result;
+    }
+
+    result = semantic_register_program(&context, program);
+
+    if (result == 0){
+        for (size_t i = 0; i < program->count; i++){
+            result = semantic_function_body(&context, program->children[i]);
+
+            if (result != 0){
+                break;
+            }
+        }
+    }
+
+    if (result == 0){
+        result = semantic_finalize_main(&context);
+    }
+
+    semantic_free(&context);
+
+    return result;
+}

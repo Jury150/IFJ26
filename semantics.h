@@ -101,4 +101,8 @@ int semantic_if(SemanticContext *context, const Node *node, SemanticFlow *flow_o
 
 int semantic_while(SemanticContext *context, const Node *node, SemanticFlow *flow_out);
 
+int semantic_function_body(SemanticContext *context, const Node *node);
+
+int semantic_analyze(Node *program);
+
 #endif
