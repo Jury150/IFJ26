@@ -23,6 +23,11 @@ typedef struct {
     Scope *function_scope;
 } SemanticContext;
 
+typedef struct {
+    DataType type; //typ vysledku prikazu ak vykonavanie pokracuje
+    bool falls_through; //true -> pokial moze pokracovat nasledujucim prikazom
+} SemanticFlow; //pri uspesnom return je false -> pole 'type' vtedy nepouzijem
+
 DataType semantic_type_from_token(Token token);
 
 bool semantic_type_compatible(DataType expected, DataType actual);
@@ -84,5 +89,11 @@ int semantic_call_type(const ScopeStack *stack, const Node *node, DataType *type
 int semantic_value_type(const ScopeStack *stack, const Node *node, DataType *type_out);
 
 int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node);
+
+int semantic_check_return_ast(const SemanticContext *context, const Node *node);
+
+int semantic_statement(SemanticContext *context, const Node *node, SemanticFlow *flow_out);
+
+int semantic_block(SemanticContext *context, const Node *node, bool new_scope, SemanticFlow *flow_out);
 
 #endif

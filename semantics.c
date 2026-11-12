@@ -1129,3 +1129,178 @@ int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node){
 
     return semantic_check_assignment(stack, node->value, value_type);
 }
+
+//kontrola pre return z AST
+//'return', 'return x', 'return readInt()'
+//'return' reprezentujem hodnotou typu UNIT
+//kontrola zabezpeci ze je povoleny iba vo funkcii s explicitnym navratovym typom Unit
+//pri navrate s hodnotou pouzivam 'semantic_value_type' -> vyraz i volanie funkcie
+//0 -> navrat povoleny
+//6 -> chyba explicitny navratovy typ / typovo nevyhovuje
+//10 -> 'return' mimo aktualnej funkcie
+//99 -> interna chyba
+int semantic_check_return_ast(const SemanticContext *context, const Node *node){
+    if (context == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type != NODE_RETURN || node->count > 1){
+        return 99;
+    }
+
+    if (node->count == 1 && node->children == NULL){
+        return 99;
+    }
+
+    if (context->current_function == NULL){
+        return 10;
+    }
+
+    DataType value_type = TYPE_UNIT;
+
+    if (node->count == 1){
+        int result = semantic_value_type(&context->scopes, node->children[0], &value_type);
+        
+        if (result != 0){
+            return result;
+        }
+    }
+
+    return semantic_check_return(context->current_function, value_type);
+}
+
+//spojenie kontrol do spracovania jedneho prikazu
+//rozlisuje ci prikaz umoznuje pokracovat dalej
+//pri 'return' ukoncuje vykonavanie
+int semantic_statement(SemanticContext *context, const Node *node, SemanticFlow *flow_out){
+    if (flow_out == NULL){
+        return 99;
+    }
+
+    flow_out->type = TYPE_UNKNOWN;
+    flow_out->falls_through = true;
+
+    if (context == NULL || node == NULL){
+        return 99;
+    }
+
+    int result;
+
+    switch (node->type){
+        case NODE_VAR:
+        case NODE_VAL:
+            result = semantic_declare_variable_ast(&context->scopes, node);
+
+            if (result != 0){
+                return result;
+            }
+
+            flow_out->type = TYPE_UNIT;
+            return 0;
+
+        case NODE_ASSIGN:
+            result = semantic_check_assignment_ast(&context->scopes, node);
+
+            if (result != 0){
+                return result;
+            }
+
+            flow_out->type = TYPE_UNIT;
+            return 0;
+
+        case NODE_RETURN:
+            result = semantic_check_return_ast(context, node);
+
+            if (result != 0){
+                return result;
+            }
+
+            flow_out->falls_through = false;
+            return 0;
+
+        case NODE_INT:
+        case NODE_DOUBLE:
+        case NODE_STRING:
+        case NODE_UNIT:
+        case NODE_IDENTIFIER:
+        case NODE_UNARY_MINUS:
+        case NODE_BINOP:
+        case NODE_FUNCALL: {
+            DataType type;
+            result = semantic_value_type(&context->scopes, node, &type);
+
+            if (result != 0){
+                return result;
+            }
+
+            if (type == TYPE_BOOL || type == TYPE_UNKNOWN){
+                return 6;
+            }
+
+            flow_out->type = type;
+            return 0;
+        }
+
+        default:
+            return 99;
+    }
+}
+
+//prechod celym blokom
+//postupne kontroluje prikazy
+//spaja informacie o vysledky a pokracovani vykonavania
+//'new_scope' -> false - pre telo funkcie
+//            -> true - pre vnoreny blok 
+int semantic_block(SemanticContext *context, const Node *node, bool new_scope, SemanticFlow *flow_out){
+    if (flow_out == NULL){
+        return 99;
+    }
+
+    flow_out->type = TYPE_UNKNOWN;
+    flow_out->falls_through = true;
+
+    if (context == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type != NODE_BLOCK || node->count == 0 || node->children == NULL){
+        return 99;
+    }
+
+    if (context->scopes.top == NULL){
+        return 99;
+    }
+
+    if (new_scope && !scope_push(&context->scopes)){
+        return 99;
+    }
+
+    SemanticFlow block_flow = {
+        .type = TYPE_UNIT,
+        .falls_through = true
+    };
+
+    for (size_t i = 0; i < node->count; i++){
+        SemanticFlow statement_flow;
+        int result = semantic_statement(context, node->children[i], &statement_flow);
+
+        if (result != 0){
+            if (new_scope){
+                scope_pop(&context->scopes);
+            }
+
+            return result;
+        }
+
+        if (block_flow.falls_through){
+            block_flow = statement_flow;
+        }
+    }
+
+    if (new_scope){
+        scope_pop(&context->scopes);
+    }
+
+    *flow_out = block_flow;
+    return 0;
+}
