@@ -81,19 +81,19 @@ int semantic_register_function_ast(SemanticContext *contex, const Node *node);
 
 int semantic_register_program(SemanticContext *context, const Node *program);
 
-int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType *type_out);
+int semantic_expression_type(const ScopeStack *stack, Node *node, DataType *type_out);
 
 int semantic_declare_variable_ast(ScopeStack *stack, const Node *node);
 
-int semantic_call_type(const ScopeStack *stack, const Node *node, DataType *type_out);
+int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out);
 
-int semantic_value_type(const ScopeStack *stack, const Node *node, DataType *type_out);
+int semantic_value_type(const ScopeStack *stack, Node *node, DataType *type_out);
 
 int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node);
 
 int semantic_check_return_ast(const SemanticContext *context, const Node *node);
 
-int semantic_statement(SemanticContext *context, const Node *node, SemanticFlow *flow_out);
+int semantic_statement(SemanticContext *context, Node *node, SemanticFlow *flow_out);
 
 int semantic_block(SemanticContext *context, const Node *node, bool new_scope, SemanticFlow *flow_out);
 

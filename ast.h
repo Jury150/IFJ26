@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
+#include "types.h"
 
 /* Typy uzlov AST */
 typedef enum {
@@ -36,6 +37,7 @@ typedef struct Node Node;
 
 struct Node {
     int     type;      /* hodnota z NodeType                   */
+    DataType data_type;
     char   *value;     /* dynamicky retazec alebo NULL         */
     Node  **children;  /* dynamicke pole potomkov              */
     size_t  count;

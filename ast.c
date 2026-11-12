@@ -16,6 +16,7 @@ static void *ast_check_alloc(void *p) {
 Node *node_new(int type, const char *value) {
     Node *n = ast_check_alloc(calloc(1, sizeof *n));
     n->type = type;
+    n->data_type = TYPE_UNKNOWN;
     if (value) {
         n->value = ast_check_alloc(malloc(strlen(value) + 1));
         strcpy(n->value, value);

@@ -4,18 +4,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "scanner.h"
+#include "types.h"
 
 #define SYMTABLE_BUCKET_COUNT 101
-
-//oznacuje typ hodnoty
-typedef enum {
-    TYPE_UNKNOWN,
-    TYPE_INT,
-    TYPE_DOUBLE,
-    TYPE_STRING,
-    TYPE_UNIT,
-    TYPE_BOOL
-} DataType;
 
 //rozlisuje premennu a funkciu
 typedef enum {
