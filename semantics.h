@@ -26,6 +26,7 @@ typedef struct {
 typedef struct {
     DataType type; //typ vysledku prikazu ak vykonavanie pokracuje
     bool falls_through; //true -> pokial moze pokracovat nasledujucim prikazom
+    bool requires_explicit_unit; //pripad kedy prikaz moze byt na konci tela funkcie pri explicitnom navratovom type UNIT
 } SemanticFlow; //pri uspesnom return je false -> pole 'type' vtedy nepouzijem
 
 DataType semantic_type_from_token(Token token);
@@ -95,5 +96,9 @@ int semantic_check_return_ast(const SemanticContext *context, const Node *node);
 int semantic_statement(SemanticContext *context, const Node *node, SemanticFlow *flow_out);
 
 int semantic_block(SemanticContext *context, const Node *node, bool new_scope, SemanticFlow *flow_out);
+
+int semantic_if(SemanticContext *context, const Node *node, SemanticFlow *flow_out);
+
+int semantic_while(SemanticContext *context, const Node *node, SemanticFlow *flow_out);
 
 #endif

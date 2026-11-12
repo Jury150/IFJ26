@@ -1179,6 +1179,7 @@ int semantic_statement(SemanticContext *context, const Node *node, SemanticFlow 
 
     flow_out->type = TYPE_UNKNOWN;
     flow_out->falls_through = true;
+    flow_out->requires_explicit_unit = false;
 
     if (context == NULL || node == NULL){
         return 99;
@@ -1241,6 +1242,12 @@ int semantic_statement(SemanticContext *context, const Node *node, SemanticFlow 
             return 0;
         }
 
+        case NODE_IF:
+            return semantic_if(context, node, flow_out);
+
+        case NODE_WHILE:
+            return semantic_while(context, node, flow_out);
+
         default:
             return 99;
     }
@@ -1258,6 +1265,7 @@ int semantic_block(SemanticContext *context, const Node *node, bool new_scope, S
 
     flow_out->type = TYPE_UNKNOWN;
     flow_out->falls_through = true;
+    flow_out->requires_explicit_unit = false;
 
     if (context == NULL || node == NULL){
         return 99;
@@ -1277,7 +1285,8 @@ int semantic_block(SemanticContext *context, const Node *node, bool new_scope, S
 
     SemanticFlow block_flow = {
         .type = TYPE_UNIT,
-        .falls_through = true
+        .falls_through = true,
+        .requires_explicit_unit = false
     };
 
     for (size_t i = 0; i < node->count; i++){
@@ -1302,5 +1311,108 @@ int semantic_block(SemanticContext *context, const Node *node, bool new_scope, S
     }
 
     *flow_out = block_flow;
+    return 0;
+}
+
+//if -> troch potomkov = podmienka, blok 'then', blok 'else'
+//cely if ukoncuje vykonavanie iba vtedy ked ho ukoncuju obe vetvy
+int semantic_if(SemanticContext *context, const Node *node, SemanticFlow *flow_out){
+    if (flow_out == NULL){
+        return 99;
+    }
+
+    flow_out->type = TYPE_UNKNOWN;
+    flow_out->falls_through = true;
+    flow_out->requires_explicit_unit = false;
+
+    if (context == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type != NODE_IF || node->count != 3 || node->children == NULL){
+        return 99;
+    }
+
+    DataType condition_type;
+    int result = semantic_expression_type(&context->scopes, node->children[0], &condition_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    result = semantic_check_condition(condition_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    SemanticFlow then_flow;
+    result = semantic_block(context, node->children[1], true, &then_flow);
+
+    if (result != 0){
+        return result;
+    }
+
+    SemanticFlow else_flow;
+    result = semantic_block(context, node->children[2], true, &else_flow);
+
+    if (result != 0){
+        return result;
+    }
+
+    flow_out->falls_through = then_flow.falls_through || else_flow.falls_through;
+
+    if (!flow_out->falls_through){
+        return 0;
+    }
+
+    flow_out->type = TYPE_UNIT;
+    flow_out->requires_explicit_unit = (then_flow.falls_through && (then_flow.type != TYPE_UNIT || then_flow.requires_explicit_unit)) || (else_flow.falls_through && (else_flow.type != TYPE_UNIT || else_flow.requires_explicit_unit));
+
+    return 0;
+}
+
+//ma dvoch potomkov -> podmienku, telo
+//moze vykonat nula iteracii
+//pri return v jeho tele ponecham 'falls_through = true'
+//vysledok cyklu je UNIT -> vysledna hodnota jeho tela sa zahodi
+int semantic_while(SemanticContext *context, const Node *node, SemanticFlow *flow_out){
+    if (flow_out == NULL){
+        return 99;
+    }
+
+    flow_out->type = TYPE_UNKNOWN;
+    flow_out->falls_through = true;
+    flow_out->requires_explicit_unit = false;
+
+    if (context == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type != NODE_WHILE || node->count != 2 || node->children == NULL){
+        return 99;
+    }
+
+    DataType condition_type;
+    int result = semantic_expression_type(&context->scopes, node->children[0], &condition_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    result = semantic_check_condition(condition_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    SemanticFlow body_flow;
+    result = semantic_block(context, node->children[1], true, &body_flow);
+
+    if (result != 0){
+        return result;
+    }
+
+    flow_out->type = TYPE_UNIT;
     return 0;
 }
