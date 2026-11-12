@@ -914,6 +914,16 @@ int semantic_expression_type(const ScopeStack *stack, const Node *node, DataType
         return semantic_comparison_type(op, left_type, right_type, type_out);
     }
 
+    //pridanie kontroly pre NODE_UNIT
+    if (node->type == NODE_UNIT){
+        if (node->count != 0){
+            return 99;
+        }
+
+        *type_out = TYPE_UNIT;
+        return 0;
+    }
+
     if (node->count != 0 || node->value == NULL){
         return 99;
     }
@@ -965,11 +975,157 @@ int semantic_declare_variable_ast(ScopeStack *stack, const Node *node){
     }
 
     DataType value_type;
-    result = semantic_expression_type(stack, node->children[1], &value_type);
+    result = semantic_value_type(stack, node->children[1], &value_type);
 
     if (result != 0){
         return result;
     }
 
     return semantic_declare_variable(stack, node->value, declared_type, value_type, node->type == NODE_VAR);
+}
+
+//kontrola volania funkcie z AST
+//najde volanu funkciu v hash tabulke
+//zisti typy argumentov + ulozi ich do docasneho pola
+//zavola 'semantic_check_call'
+//uvolni docasne pole
+//odovzda navratovy typ funkcie
+//0 -> uspech
+//3 -> nedefinovane meno
+//5 -> chybne argumenty
+//6 -> typova chyba
+//99 -> interna chyba
+int semantic_call_type(const ScopeStack *stack, const Node *node, DataType *type_out){
+    if (type_out == NULL){
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (stack == NULL || stack->top == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type != NODE_FUNCALL || node->value == NULL || node->count != 1 || node->children == NULL){
+        return 99;
+    }
+
+    const Node *args = node->children[0];
+
+    if (args == NULL || args->type != NODE_ARGS){
+        return 99;
+    }
+
+    if (args->count > 0 && args->children == NULL){
+        return 99;
+    }
+
+    Symbol *function = scope_find(stack, node->value);
+
+    if (function == NULL){
+        return 3;
+    }
+
+    if (function->kind != SYMBOL_FUNCTION){
+        return 6;
+    }
+
+    if (args->count > SIZE_MAX / sizeof(DataType)){
+        return 99;
+    }
+
+    DataType *types = NULL;
+
+    if (args->count > 0){
+        types = malloc(args->count * sizeof *types);
+
+        if (types == NULL){
+            return 99;
+        }
+    }
+
+    for (size_t i = 0; i < args->count; i++){
+        const Node *arg = args->children[i];
+
+        if (arg == NULL || (arg->type != NODE_INT && arg->type != NODE_DOUBLE && arg->type != NODE_STRING && arg->type != NODE_UNIT && arg->type != NODE_IDENTIFIER)) {
+            free(types);
+            return 99;
+        }
+
+        int result = semantic_expression_type(stack, arg, &types[i]);
+
+        if (result != 0){
+            free(types);
+            return result;
+        }
+    }
+
+    int result = semantic_check_call(stack, node->value, types, args->count);
+    free(types);
+
+    if (result != 0){
+        return result;
+    }
+
+    if (function->data.function.return_type == TYPE_UNKNOWN){
+        return 6;
+    }
+
+    *type_out = function->data.function.return_type;
+    return 0;
+}
+
+//funkcia vdaka ktore rozlisujeme ci hodnota je vyraz alebo volanie funkcie
+//MOZE SA ROZSIRIT A FUNGOVAT AKO ROZSIRENIE FUNEXP
+//teraz mi to bude kontrolovat iba val x = readInt() -> priklad
+//0 -> uspech
+//3 -> nedefinovane meno
+//5 -> chybne argumenty
+//6 -> typova chyba
+//99 -> interna chyba
+int semantic_value_type(const ScopeStack *stack, const Node *node, DataType *type_out){
+    if (type_out == NULL) {
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (stack == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type == NODE_FUNCALL){
+        return semantic_call_type(stack, node, type_out);
+    }
+
+    return semantic_expression_type(stack, node, type_out);
+}
+
+//priradenia z AST
+//najprv zistim typ pravej strany pomocou 'semantic_value_type'
+//tym padom mame podporene vyrazy + volanie funkcie
+//0 -> uspech
+//3 -> nedefinovane meno
+//5 -> chybne argumenty
+//6 -> typova chyba
+//7 -> pokus o zapis do 'val' alebo parametra
+//99 -> interna chyba
+int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node){
+    if (stack == NULL || node == NULL){
+        return 99;
+    }
+
+    if (node->type != NODE_ASSIGN || node->value == NULL || node->count != 1 || node->children == NULL){
+        return 99;
+    }
+
+    DataType value_type;
+
+    int result = semantic_value_type(stack, node->children[0], &value_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    return semantic_check_assignment(stack, node->value, value_type);
 }
