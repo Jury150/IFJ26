@@ -39,6 +39,7 @@ typedef struct Node Node;
 struct Node {
     int     type;      /* hodnota z NodeType                   */
     DataType data_type; /* typ doplneny semantikou, inak TYPE_UNKNOWN */
+    unsigned var_id;    /* jedinecne cislo premennej (shadowing), 0 = nie je premenna */
     char   *value;     /* dynamicky retazec alebo NULL         */
     Node  **children;  /* dynamicke pole potomkov              */
     size_t  count;

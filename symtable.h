@@ -19,6 +19,7 @@ typedef enum {
 typedef struct {
     DataType type;
     bool is_mutable;
+    unsigned id; //jedinecne cislo deklaracie -> generator rozlisi prekryte premenne
 } VariableInfo;
 
 //uchovava poradie typov parametrov a navratovy typ

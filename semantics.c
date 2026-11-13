@@ -1,6 +1,11 @@
 #include "semantics.h"
 #include <stdint.h>
 
+//pocitadlo pre jedinecne cisla premennych (var_id)
+//kazda deklaracia (var, val, parameter) dostane nove cislo od 1
+//nuluje sa v 'semantic_init'
+static unsigned semantic_next_var_id = 0;
+
 //prevedenie tokenu z lexikalnej na semanticky typ
 DataType semantic_type_from_token(Token token){
     switch (token){
@@ -45,6 +50,7 @@ bool semantic_type_compatible(DataType expected, DataType actual){
 //deklarovany typ chyba -> prevezme typ pravej strany
 //kontrola kompatibility
 //po uspesnych kontrolach vlozi premennu
+//prideli jej jedinecne cislo 'id' (pre generator -> rozlisenie prekrytych premennych)
 //0 -> uspech
 //4 -> nepovolena redefinicia
 //6 -> nekompatibilny / neodvoditelny typ
@@ -81,6 +87,7 @@ int semantic_declare_variable(ScopeStack *stack, const char *name, DataType decl
     Symbol *symbol = scope_find_current(stack, name);
     symbol->data.variable.type = type;
     symbol->data.variable.is_mutable = is_mutable;
+    symbol->data.variable.id = ++semantic_next_var_id;
 
     return 0;
 }
@@ -335,8 +342,10 @@ int semantic_check_main(const Symbol *function){
 }
 
 //vytvori globalny rozsah do ktoreho budeme registrovat funkcie
+//vynuluje pocitadlo cisel premennych
 //99 -> pri nedostatku pamate
 int semantic_init(SemanticContext *context){
+    semantic_next_var_id = 0;
     scope_init(&context->scopes);
     context->main_function = NULL;
     context->current_function = NULL;
@@ -889,6 +898,8 @@ static void semantic_coerce(Node **slot, DataType expected){
 //Urcovanie typu z AST
 //Najprv tu su iba literaly a identifikatory 
 //Potom sa doplni dalsie
+//pri miesani Int a Double v binarnej operacii obali Int operand konverziou
+//identifikator prevezme 'var_id' najblizsej deklaracie
 //0 -> uspesne urceny typ
 //3 -> pouzita premenna existuje
 //6 -> meno neoznacuje premennu alebo jej typ nie je urceny
@@ -994,7 +1005,16 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
             return 0;
 
         case NODE_IDENTIFIER:
-            return semantic_get_variable_type(stack, node->value, type_out);
+        {
+            int result = semantic_get_variable_type(stack, node->value, type_out);
+
+            //po uspechu symbol existuje -> prevezmem cislo najblizsej deklaracie
+            if (result == 0){
+                node->var_id = scope_find(stack, node->value)->data.variable.id;
+            }
+
+            return result;
+        }
 
         default:
             return 99;
@@ -1002,6 +1022,8 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
 }
 
 //zabezpecuje ulozenie typu pre generator
+//typ sa ulozi do celeho vyrazu aj do kazdej jeho casti
+//napr. pri 'a + 1' dostane typ uzol '+', aj 'a', aj '1'
 int semantic_expression_type(const ScopeStack *stack, Node *node, DataType *type_out){
     if (node != NULL) {
         node->data_type = TYPE_UNKNOWN;
@@ -1020,12 +1042,13 @@ int semantic_expression_type(const ScopeStack *stack, Node *node, DataType *type
 //1. precita uvedeny typ -> pri neuvedenom = TYPE_UNKNOWN
 //2. zisti typ inicializacneho vyrazu
 //3. 'semantic_declare_variable' overi kompatibilitu + vlozi symbol do hash tabulky
+//4. do uzla VAR/VAL ulozi vysledny typ (uvedeny alebo odvodeny) a 'var_id'
+//5. Int inicializaciu Double premennej obali konverziou
 //0 -> uspech
 //3 -> nedefinovane meno v inicializacii
 //4 -> redefinicia
 //6 -> typova chyba
 //99 -> interna chyba
-//do uzla VAR/VAL ulozi vysledny typ premennej (uvedeny alebo odvodeny)
 int semantic_declare_variable_ast(ScopeStack *stack, Node *node){
     if (stack == NULL || node == NULL){
         return 99;
@@ -1057,6 +1080,7 @@ int semantic_declare_variable_ast(ScopeStack *stack, Node *node){
 
     DataType variable_type = declared_type != TYPE_UNKNOWN ? declared_type : value_type;
     node->data_type = variable_type;
+    node->var_id = scope_find_current(stack, node->value)->data.variable.id;
     semantic_coerce(&node->children[1], variable_type);
 
     return 0;
@@ -1067,7 +1091,8 @@ int semantic_declare_variable_ast(ScopeStack *stack, Node *node){
 //zisti typy argumentov + ulozi ich do docasneho pola
 //zavola 'semantic_check_call'
 //uvolni docasne pole
-//odovzda navratovy typ funkcie
+//Int argument pre Double parameter obali konverziou
+//odovzda navratovy typ funkcie + ulozi ho do uzla volania
 //0 -> uspech
 //3 -> nedefinovane meno
 //5 -> chybne argumenty
@@ -1194,13 +1219,14 @@ int semantic_value_type(const ScopeStack *stack, Node *node, DataType *type_out)
 //priradenia z AST
 //najprv zistim typ pravej strany pomocou 'semantic_value_type'
 //tym padom mame podporene vyrazy + volanie funkcie
+//do uzla ASSIGN ulozi typ a 'var_id' cielovej premennej
+//Int hodnotu do Double premennej obali konverziou
 //0 -> uspech
 //3 -> nedefinovane meno
 //5 -> chybne argumenty
 //6 -> typova chyba
 //7 -> pokus o zapis do 'val' alebo parametra
 //99 -> interna chyba
-//do uzla ASSIGN ulozi typ cielovej premennej
 int semantic_check_assignment_ast(const ScopeStack *stack, Node *node){
     if (stack == NULL || node == NULL){
         return 99;
@@ -1227,6 +1253,7 @@ int semantic_check_assignment_ast(const ScopeStack *stack, Node *node){
     //po uspesnej kontrole symbol urcite existuje a je premenna
     DataType variable_type = scope_find(stack, node->value)->data.variable.type;
     node->data_type = variable_type;
+    node->var_id = scope_find(stack, node->value)->data.variable.id;
     semantic_coerce(&node->children[0], variable_type);
 
     return 0;
@@ -1235,13 +1262,14 @@ int semantic_check_assignment_ast(const ScopeStack *stack, Node *node){
 //kontrola pre return z AST
 //'return', 'return x', 'return readInt()'
 //'return' reprezentujem hodnotou typu UNIT
-//kontrola zabezpeci ze je povoleny iba vo funkcii s explicitnym navratovym typom Unit
+//kontrola zabezpeci ze je povoleny iba vo funkcii s explicitnym navratovym typom
 //pri navrate s hodnotou pouzivam 'semantic_value_type' -> vyraz i volanie funkcie
+//Int hodnotu vo funkcii s navratovym typom Double obali konverziou
+//do uzla RETURN ulozi typ vracanej hodnoty (po pripadnej konverzii)
 //0 -> navrat povoleny
 //6 -> chyba explicitny navratovy typ / typovo nevyhovuje
 //10 -> 'return' mimo aktualnej funkcie
 //99 -> interna chyba
-//do uzla RETURN ulozi typ vracanej hodnoty (po pripadnej konverzii)
 int semantic_check_return_ast(const SemanticContext *context, Node *node){
     if (context == NULL || node == NULL){
         return 99;
@@ -1535,9 +1563,11 @@ int semantic_while(SemanticContext *context, Node *node, SemanticFlow *flow_out)
 
 //spaja existujuce kontroly parametrov, blokov a navratov
 //otvori rozsah tela
-//vlozi parametre ako nemodifikovatelne premenne
+//vlozi parametre ako nemodifikovatelne premenne (do PARAM ulozi typ a 'var_id')
 //skontroluje telo
 //overi alebo odvodi jeho vysledny typ
+//Int vysledok tela pri navratovom type Double obali konverziou
+//do FUNDEF/MAIN ulozi navratovy typ funkcie
 //zatvori rozsah pri chybe
 //zaverecny riadok zachova povodnu chybu analyzy
 //ak analyza presla -> vrati vysledok zatvorenia rozsahu
@@ -1603,6 +1633,7 @@ int semantic_function_body(SemanticContext *context, Node *node){
             }
 
             param->data_type = type;
+            param->var_id = scope_find_current(&context->scopes, param->value)->data.variable.id;
         }
     }
 
