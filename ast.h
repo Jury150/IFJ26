@@ -30,14 +30,15 @@ typedef enum {
     NODE_STRING,       /* value = obsah retazca                        */
     NODE_BINOP,        /* value = operator, [lavy, pravy]              */
     NODE_UNARY_MINUS,  /* [vyraz]                                      */
-    NODE_UNIT          /* literal ()                                   */
+    NODE_UNIT,         /* literal ()                                   */
+    NODE_INT2FLOAT     /* [vyraz] implicitna konverzia Int -> Double, vklada semantika */
 } NodeType;
 
 typedef struct Node Node;
 
 struct Node {
     int     type;      /* hodnota z NodeType                   */
-    DataType data_type;
+    DataType data_type; /* typ doplneny semantikou, inak TYPE_UNKNOWN */
     char   *value;     /* dynamicky retazec alebo NULL         */
     Node  **children;  /* dynamicke pole potomkov              */
     size_t  count;

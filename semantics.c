@@ -841,6 +841,50 @@ static int semantic_operator_token(const char *text, Token *token_out){
     return 99;
 }
 
+//true -> uzol predstavuje vyraz (ma hodnotu a ulozeny typ)
+static bool semantic_is_expression_node(const Node *node){
+    if (node == NULL){
+        return false;
+    }
+
+    switch (node->type){
+        case NODE_INT:
+        case NODE_DOUBLE:
+        case NODE_STRING:
+        case NODE_UNIT:
+        case NODE_IDENTIFIER:
+        case NODE_UNARY_MINUS:
+        case NODE_BINOP:
+        case NODE_FUNCALL:
+        case NODE_INT2FLOAT:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+//implicitna konverzia pre generator
+//ak sa ocakava Double a vyraz je typu Int -> obali ho uzlom NODE_INT2FLOAT
+//slot -> adresa miesta v rodicovi kde je uzol ulozeny (napr. &node->children[0])
+//volat az po uspesnom urceni typu vyrazu (pouziva 'data_type')
+static void semantic_coerce(Node **slot, DataType expected){
+    if (slot == NULL || *slot == NULL){
+        return;
+    }
+
+    Node *child = *slot;
+
+    if (expected != TYPE_DOUBLE || child->data_type != TYPE_INT){
+        return;
+    }
+
+    Node *conversion = node_new(NODE_INT2FLOAT, NULL);
+    node_add(conversion, child);
+    conversion->data_type = TYPE_DOUBLE;
+    *slot = conversion;
+}
+
 //Druhy priechod
 //Urcovanie typu z AST
 //Najprv tu su iba literaly a identifikatory 
@@ -908,10 +952,18 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
         }
 
         if (op == T_PLUS || op == T_MINUS || op == T_MULTIPLY || op == T_DIVIDE){
-            return semantic_arithmetic_type(op, left_type, right_type, type_out);
+            result = semantic_arithmetic_type(op, left_type, right_type, type_out);
+        } else {
+            result = semantic_comparison_type(op, left_type, right_type, type_out);
         }
 
-        return semantic_comparison_type(op, left_type, right_type, type_out);
+        //Int a Double v jednom vyraze -> Int operand sa prevedie na Double
+        if (result == 0 && semantic_is_numeric(left_type) && semantic_is_numeric(right_type)){
+            semantic_coerce(&node->children[0], right_type);
+            semantic_coerce(&node->children[1], left_type);
+        }
+
+        return result;
     }
 
     //pridanie kontroly pre NODE_UNIT
@@ -973,7 +1025,8 @@ int semantic_expression_type(const ScopeStack *stack, Node *node, DataType *type
 //4 -> redefinicia
 //6 -> typova chyba
 //99 -> interna chyba
-int semantic_declare_variable_ast(ScopeStack *stack, const Node *node){
+//do uzla VAR/VAL ulozi vysledny typ premennej (uvedeny alebo odvodeny)
+int semantic_declare_variable_ast(ScopeStack *stack, Node *node){
     if (stack == NULL || node == NULL){
         return 99;
     }
@@ -996,7 +1049,17 @@ int semantic_declare_variable_ast(ScopeStack *stack, const Node *node){
         return result;
     }
 
-    return semantic_declare_variable(stack, node->value, declared_type, value_type, node->type == NODE_VAR);
+    result = semantic_declare_variable(stack, node->value, declared_type, value_type, node->type == NODE_VAR);
+
+    if (result != 0){
+        return result;
+    }
+
+    DataType variable_type = declared_type != TYPE_UNKNOWN ? declared_type : value_type;
+    node->data_type = variable_type;
+    semantic_coerce(&node->children[1], variable_type);
+
+    return 0;
 }
 
 //kontrola volania funkcie z AST
@@ -1090,6 +1153,13 @@ int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out){
         return 6;
     }
 
+    //Int argument pre Double parameter -> konverzia
+    if (!function->data.function.accepts_any_argument){
+        for (size_t i = 0; i < args->count; i++){
+            semantic_coerce(&args->children[i], function->data.function.param_types[i]);
+        }
+    }
+
     *type_out = function->data.function.return_type;
     node->data_type = *type_out;
     return 0;
@@ -1130,7 +1200,8 @@ int semantic_value_type(const ScopeStack *stack, Node *node, DataType *type_out)
 //6 -> typova chyba
 //7 -> pokus o zapis do 'val' alebo parametra
 //99 -> interna chyba
-int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node){
+//do uzla ASSIGN ulozi typ cielovej premennej
+int semantic_check_assignment_ast(const ScopeStack *stack, Node *node){
     if (stack == NULL || node == NULL){
         return 99;
     }
@@ -1147,7 +1218,18 @@ int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node){
         return result;
     }
 
-    return semantic_check_assignment(stack, node->value, value_type);
+    result = semantic_check_assignment(stack, node->value, value_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    //po uspesnej kontrole symbol urcite existuje a je premenna
+    DataType variable_type = scope_find(stack, node->value)->data.variable.type;
+    node->data_type = variable_type;
+    semantic_coerce(&node->children[0], variable_type);
+
+    return 0;
 }
 
 //kontrola pre return z AST
@@ -1159,7 +1241,8 @@ int semantic_check_assignment_ast(const ScopeStack *stack, const Node *node){
 //6 -> chyba explicitny navratovy typ / typovo nevyhovuje
 //10 -> 'return' mimo aktualnej funkcie
 //99 -> interna chyba
-int semantic_check_return_ast(const SemanticContext *context, const Node *node){
+//do uzla RETURN ulozi typ vracanej hodnoty (po pripadnej konverzii)
+int semantic_check_return_ast(const SemanticContext *context, Node *node){
     if (context == NULL || node == NULL){
         return 99;
     }
@@ -1186,7 +1269,20 @@ int semantic_check_return_ast(const SemanticContext *context, const Node *node){
         }
     }
 
-    return semantic_check_return(context->current_function, value_type);
+    int result = semantic_check_return(context->current_function, value_type);
+
+    if (result != 0){
+        return result;
+    }
+
+    if (node->count == 1){
+        semantic_coerce(&node->children[0], context->current_function->data.function.return_type);
+        node->data_type = node->children[0]->data_type;
+    } else {
+        node->data_type = TYPE_UNIT;
+    }
+
+    return 0;
 }
 
 //spojenie kontrol do spracovania jedneho prikazu
@@ -1278,7 +1374,7 @@ int semantic_statement(SemanticContext *context, Node *node, SemanticFlow *flow_
 //spaja informacie o vysledky a pokracovani vykonavania
 //'new_scope' -> false - pre telo funkcie
 //            -> true - pre vnoreny blok 
-int semantic_block(SemanticContext *context, const Node *node, bool new_scope, SemanticFlow *flow_out){
+int semantic_block(SemanticContext *context, Node *node, bool new_scope, SemanticFlow *flow_out){
     if (flow_out == NULL){
         return 99;
     }
@@ -1336,7 +1432,7 @@ int semantic_block(SemanticContext *context, const Node *node, bool new_scope, S
 
 //if -> troch potomkov = podmienka, blok 'then', blok 'else'
 //cely if ukoncuje vykonavanie iba vtedy ked ho ukoncuju obe vetvy
-int semantic_if(SemanticContext *context, const Node *node, SemanticFlow *flow_out){
+int semantic_if(SemanticContext *context, Node *node, SemanticFlow *flow_out){
     if (flow_out == NULL){
         return 99;
     }
@@ -1396,7 +1492,7 @@ int semantic_if(SemanticContext *context, const Node *node, SemanticFlow *flow_o
 //moze vykonat nula iteracii
 //pri return v jeho tele ponecham 'falls_through = true'
 //vysledok cyklu je UNIT -> vysledna hodnota jeho tela sa zahodi
-int semantic_while(SemanticContext *context, const Node *node, SemanticFlow *flow_out){
+int semantic_while(SemanticContext *context, Node *node, SemanticFlow *flow_out){
     if (flow_out == NULL){
         return 99;
     }
@@ -1445,7 +1541,7 @@ int semantic_while(SemanticContext *context, const Node *node, SemanticFlow *flo
 //zatvori rozsah pri chybe
 //zaverecny riadok zachova povodnu chybu analyzy
 //ak analyza presla -> vrati vysledok zatvorenia rozsahu
-int semantic_function_body(SemanticContext *context, const Node *node){
+int semantic_function_body(SemanticContext *context, Node *node){
     if (context == NULL || node == NULL || node->value == NULL){
         return 99;
     }
@@ -1456,16 +1552,19 @@ int semantic_function_body(SemanticContext *context, const Node *node){
 
     const Node *params = NULL;
     Node *body = NULL;
+    Node **body_slot = NULL; //miesto tela v rodicovi -> kvoli konverzii vysledku
 
     if (node->type == NODE_FUNDEF && node->count == 3){
         params = node->children[0];
         body = node->children[2];
+        body_slot = &node->children[2];
 
         if (params == NULL || params->type != NODE_PARAMS || (params->count > 0 && params->children == NULL)){
             return 99;
         }
     } else if (node->type == NODE_MAIN && node->count == 2){
         body = node->children[1];
+        body_slot = &node->children[1];
     } else {
         return 99;
     }
@@ -1483,7 +1582,7 @@ int semantic_function_body(SemanticContext *context, const Node *node){
 
     if (params != NULL){
         for (size_t i = 0; i < params->count; i++){
-            const Node *param = params->children[i];
+            Node *param = params->children[i];
 
             if (param == NULL || param->type != NODE_PARAM || param->value == NULL || param->count != 1 || param->children == NULL){
                 result = 99;
@@ -1502,6 +1601,8 @@ int semantic_function_body(SemanticContext *context, const Node *node){
             if (result != 0){
                 break;
             }
+
+            param->data_type = type;
         }
     }
 
@@ -1527,6 +1628,20 @@ int semantic_function_body(SemanticContext *context, const Node *node){
         } else {
             result = semantic_check_body_result(function, flow.type);
         }
+
+        //vysledok tela je posledny prikaz -> Int vysledok Double funkcie sa prevedie
+        if (result == 0){
+            Node **last_slot = body->type == NODE_BLOCK ? &body->children[body->count - 1] : body_slot;
+
+            if (semantic_is_expression_node(*last_slot)){
+                semantic_coerce(last_slot, info->return_type);
+            }
+        }
+    }
+
+    //navratovy typ funkcie (uvedeny alebo odvodeny z tela)
+    if (result == 0){
+        node->data_type = function->data.function.return_type;
     }
 
     int leave_result = semantic_leave_function(context);
