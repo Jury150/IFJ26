@@ -5,8 +5,20 @@
 #include <stddef.h>
 #include "scanner.h"
 #include "types.h"
+#include "ast.h"
 
 #define SYMTABLE_BUCKET_COUNT 101
+
+//stav analyzy tela funkcie
+//pouziva sa pri odvodeni navratoveho typu, ked sa funkcia vola pred definiciou
+//FN_PENDING znamena, ze telo este nebolo analyzovane
+//FN_IN_PROGRESS znamena, ze telo sa prave analyzuje a dalsie volanie je rekurzia
+//FN_DONE znamena, ze telo je analyzovane a navratovy typ je znamy
+typedef enum {
+    FN_PENDING,
+    FN_IN_PROGRESS,
+    FN_DONE
+} FunctionState;
 
 //rozlisuje premennu a funkciu
 typedef enum {
@@ -32,6 +44,8 @@ typedef struct {
     DataType return_type;
     bool has_explicit_return_type;
     bool accepts_any_argument;
+    Node *definition; //uzol definicie funkcie, pri vstavanych funkciach NULL
+    FunctionState state;
 } FunctionInfo;
 
 //kind -> vieme ktoru cast pouzivat

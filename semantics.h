@@ -85,6 +85,8 @@ int semantic_expression_type(const ScopeStack *stack, Node *node, DataType *type
 
 int semantic_declare_variable_ast(ScopeStack *stack, Node *node);
 
+int semantic_infer_function(Symbol *function);
+
 int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out);
 
 int semantic_value_type(const ScopeStack *stack, Node *node, DataType *type_out);

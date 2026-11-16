@@ -6,6 +6,11 @@
 //nuluje sa v 'semantic_init'
 static unsigned semantic_next_var_id = 0;
 
+//kontext prave prebiehajucej analyzy
+//vdaka nemu moze volanie funkcie spustit analyzu tela volanej funkcie
+//nastavuje sa v 'semantic_analyze'
+static SemanticContext *semantic_active_context = NULL;
+
 //prevedenie tokenu z lexikalnej na semanticky typ
 DataType semantic_type_from_token(Token token){
     switch (token){
@@ -755,6 +760,9 @@ int semantic_register_function_ast(SemanticContext *context, const Node *node){
 
     Symbol *function = scope_find_current(&context->scopes, node->value);
 
+    //ulozime si uzol definicie, aby sme telo mohli analyzovat uz pri volani pred definiciou
+    function->data.function.definition = (Node *)node;
+
     if (params != NULL){
         for (size_t i = 0; i < params->count; i++){
             const Node *param = params->children[i];
@@ -1086,6 +1094,37 @@ int semantic_declare_variable_ast(ScopeStack *stack, Node *node){
     return 0;
 }
 
+//odvodenie navratoveho typu funkcie, ktora sa vola skor nez je definovana
+//telo volanej funkcie analyzujeme hned v globalnom rozsahu
+//po analyze obnovime kontext volajucej funkcie
+//0 -> navratovy typ sme odvodili
+//6 -> rekurzia bez explicitneho navratoveho typu alebo chyba definicia funkcie
+//inak vraciame chybu z analyzy tela volanej funkcie
+int semantic_infer_function(Symbol *function){
+    SemanticContext *context = semantic_active_context;
+
+    if (context == NULL || function->data.function.definition == NULL || function->data.function.state == FN_IN_PROGRESS){
+        return 6;
+    }
+
+    SemanticContext saved = *context;
+    Scope *global = context->scopes.top;
+    while (global->parent != NULL){
+        global = global->parent;
+    }
+
+    context->current_function = NULL;
+    context->function_scope = NULL;
+    context->scopes.top = global;
+
+    int result = semantic_function_body(context, function->data.function.definition);
+
+    context->current_function = saved.current_function;
+    context->function_scope = saved.function_scope;
+    context->scopes.top = saved.scopes.top;
+    return result;
+}
+
 //kontrola volania funkcie z AST
 //najde volanu funkciu v hash tabulke
 //zisti typy argumentov + ulozi ich do docasneho pola
@@ -1172,6 +1211,16 @@ int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out){
 
     if (result != 0){
         return result;
+    }
+
+    //funkcia bez uvedeneho typu este nebola analyzovana, typ odvodime analyzou jej tela
+    //pri rekurzii je funkcia v stave FN_IN_PROGRESS, vtedy chybu 6 vrati kontrola nizsie
+    if (function->data.function.return_type == TYPE_UNKNOWN && function->data.function.state == FN_PENDING){
+        result = semantic_infer_function(function);
+
+        if (result != 0){
+            return result;
+        }
     }
 
     if (function->data.function.return_type == TYPE_UNKNOWN){
@@ -1604,6 +1653,16 @@ int semantic_function_body(SemanticContext *context, Node *node){
     }
 
     Symbol *function = scope_find_current(&context->scopes, node->value);
+
+    //telo uz bolo analyzovane pri skorsom volani funkcie
+    //druha analyza by konverzie vlozila dvakrat
+    if (function != NULL && function->kind == SYMBOL_FUNCTION){
+        if (function->data.function.state == FN_DONE){
+            return 0;
+        }
+        function->data.function.state = FN_IN_PROGRESS;
+    }
+
     int result = semantic_enter_function(context, function);
 
     if (result != 0){
@@ -1675,6 +1734,10 @@ int semantic_function_body(SemanticContext *context, Node *node){
         node->data_type = function->data.function.return_type;
     }
 
+    if (result == 0){
+        function->data.function.state = FN_DONE;
+    }
+
     int leave_result = semantic_leave_function(context);
 
     return result != 0 ? result : leave_result;
@@ -1694,6 +1757,7 @@ int semantic_analyze(Node *program){
         return result;
     }
 
+    semantic_active_context = &context;
     result = semantic_register_program(&context, program);
 
     if (result == 0){
@@ -1710,6 +1774,7 @@ int semantic_analyze(Node *program){
         result = semantic_finalize_main(&context);
     }
 
+    semantic_active_context = NULL;
     semantic_free(&context);
 
     return result;
