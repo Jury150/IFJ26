@@ -80,7 +80,7 @@ int expect(Parser *parser, Token token) {
 
 int parse_block(Parser *parser, Node **out);
 int parse_statement(Parser *parser, Node **out);
-int parse_next_statement(Parser *parser, Node *block);
+int parse_next_statement(Parser *parser, Node *block, size_t block_indent);
 int parse_if(Parser *parser, Node **out);
 int parse_while(Parser *parser, Node **out);
 int parse_var(Parser *parser, Node **out);
@@ -492,10 +492,15 @@ int parse_statement(Parser *parser, Node **out) {
     }
 }
 
-int parse_next_statement(Parser *parser, Node *block) {
-    if (!match(parser, T_EOL)) return 0;
-
+int parse_next_statement(Parser *parser, Node *block, size_t block_indent) {
+    bool had_newline = match(parser, T_EOL);
     while (match(parser, T_EOL)) {}
+
+    if (parser->scanner->token.starts_line &&
+        parser->scanner->token.indent < block_indent) return 0;
+
+    if (!had_newline && (!parser->scanner->token.starts_line ||
+                         parser->scanner->token.indent != block_indent)) return 0;
 
     if (check(parser, T_EOF) || check(parser, KW_ELSE)) return 0;
 
@@ -506,7 +511,7 @@ int parse_next_statement(Parser *parser, Node *block) {
     if (parse_statement(parser, &stmt) != 0) return 2;
     node_add(block, stmt);
 
-    return parse_next_statement(parser, block);
+    return parse_next_statement(parser, block, block_indent);
 }
 
 int parse_block(Parser *parser, Node **out) {
@@ -516,6 +521,7 @@ int parse_block(Parser *parser, Node **out) {
 
     Node *block = node_new(NODE_BLOCK, NULL);
     Node *stmt = NULL;
+    size_t block_indent = parser->scanner->token.indent;
 
     if (parse_statement(parser, &stmt) != 0) {
         node_free(block);
@@ -524,7 +530,7 @@ int parse_block(Parser *parser, Node **out) {
 
     node_add(block, stmt);
 
-    int result = parse_next_statement(parser, block);
+    int result = parse_next_statement(parser, block, block_indent);
     if (result != 0) {
         node_free(block);
         return result;
