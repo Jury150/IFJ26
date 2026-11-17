@@ -55,7 +55,7 @@ const char *node_type_name(int type) {
     return names[type];
 }
 
-/* Vypis stromu s odsadenim (na ladenie). 
+/* Vypis stromu s odsadenim (na ladenie). */
 void node_dump(const Node *n, int depth) {
     if (!n) return;
     printf("%*s%s", depth * 2, "", node_type_name(n->type));
@@ -63,4 +63,3 @@ void node_dump(const Node *n, int depth) {
     putchar('\n');
     for (size_t i = 0; i < n->count; i++) node_dump(n->children[i], depth + 1);
 }
-*/
