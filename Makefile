@@ -3,7 +3,7 @@ CFLAGS = -Wall -Wextra -Werror -std=c11
 TARGET = ifj
 SOURCES = main.c scanner.c parser.c str_manage.c expressions.c errors.c ast.c
 
-.PHONY: all run test clean
+.PHONY: all run test test-semantics clean
 
 all: $(TARGET)
 
@@ -14,7 +14,11 @@ run: $(TARGET)
 	./$(TARGET)
 
 test:
-	bash ./test.sh
+	bash ./test_parser.sh
+	bash ./test_semantics.sh
+
+test-semantics:
+	bash ./test_semantics.sh
 
 clean:
 	rm -f $(TARGET)
