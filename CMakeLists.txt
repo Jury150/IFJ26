@@ -6,6 +6,7 @@ set(CMAKE_C_STANDARD 11)
 include_directories(.)
 
 add_executable(IFJ26
+        main.c
         scanner.c
         scanner.h
         str_manage.c
@@ -17,4 +18,11 @@ add_executable(IFJ26
         errors.c
         errors.h
         ast.c
-        ast.h)
+        ast.h
+        semantics.c
+        semantics.h
+        symtable.c
+        symtable.h
+        scope.c
+        scope.h
+        types.h)

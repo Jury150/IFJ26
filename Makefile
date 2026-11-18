@@ -1,13 +1,14 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -Werror -std=c11
 TARGET = ifj
-SOURCES = main.c scanner.c parser.c str_manage.c expressions.c errors.c ast.c
+SOURCES = main.c scanner.c parser.c str_manage.c expressions.c errors.c ast.c semantics.c symtable.c scope.c
+HEADERS = scanner.h parser.h str_manage.h expressions.h errors.h ast.h semantics.h symtable.h scope.h types.h
 
-.PHONY: all run test test-semantics clean
+.PHONY: all run test test-semantics test-memory clean
 
 all: $(TARGET)
 
-$(TARGET): $(SOURCES) scanner.h parser.h str_manage.h expressions.h errors.h ast.h
+$(TARGET): $(SOURCES) $(HEADERS)
 	$(CC) $(CFLAGS) $(SOURCES) -o $(TARGET)
 
 run: $(TARGET)
@@ -19,6 +20,9 @@ test:
 
 test-semantics:
 	bash ./test_semantics.sh
+
+test-memory:
+	bash ./test_valgrind.sh
 
 clean:
 	rm -f $(TARGET)
