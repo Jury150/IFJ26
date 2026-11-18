@@ -1,5 +1,6 @@
 #include "parser.h"
 #include "semantics.h"
+#include "codegen.h"
 
 /* Zdrojovy program zo stdin: scanner -> parser -> semantika. */
 int main(void)
@@ -30,6 +31,12 @@ int main(void)
             fprintf(stderr, "Semanticka analyza zlyhala (kod %d).\n", result);
         }
     }
+
+#ifndef IFJ_SEMANTICS_TEST
+    if (result == 0) {
+        result = generate_code(parser.ast);
+    }
+#endif
 
     node_free(parser.ast);
     strFree(&parser.token_attribute);

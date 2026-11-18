@@ -19,11 +19,12 @@ fi
 passed=0
 failed=0
 
-if ! "$compiler" -std=c11 -Wall -Wextra -Werror -Wno-error=maybe-uninitialized \
+if ! "$compiler" -DIFJ_SEMANTICS_TEST -std=c11 -Wall -Wextra -Werror -Wno-error=maybe-uninitialized \
     -I "$repo_dir" "$repo_dir/main.c" \
     "$repo_dir/scanner.c" "$repo_dir/parser.c" "$repo_dir/expressions.c" \
     "$repo_dir/semantics.c" "$repo_dir/symtable.c" "$repo_dir/scope.c" \
     "$repo_dir/errors.c" "$repo_dir/str_manage.c" "$repo_dir/ast.c" \
+    "$repo_dir/codegen.c" \
     -o "$tmp_dir/semantic-test"; then
     printf 'Zostavenie spojenej analyzy zlyhalo.\n' >&2
     exit 70
