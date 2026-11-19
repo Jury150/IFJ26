@@ -4,6 +4,8 @@
 #include <stdlib.h>
 
 static unsigned temporary_id;
+static int generate_expression(const Node *expression);
+static bool expression_supported(const Node *expression);
 
 static void generate_escaped_string(const char *text)
 {
@@ -31,6 +33,75 @@ static int generate_push_string(const char *text)
     return ferror(stdout) ? 99 : 0;
 }
 
+static bool call_has_arguments(const Node *call, const char *name, size_t count)
+{
+    return call != NULL && call->type == NODE_FUNCALL && call->value != NULL &&
+           strcmp(call->value, name) == 0 && call->count == 1 &&
+           call->children[0] != NULL && call->children[0]->type == NODE_ARGS &&
+           call->children[0]->count == count;
+}
+
+static int generate_ord(const Node *call)
+{
+    if (!call_has_arguments(call, "ord", 2)) return 99;
+
+    const Node *args = call->children[0];
+    if (generate_expression(args->children[0]) != 0 ||
+        generate_expression(args->children[1]) != 0) return 99;
+
+    unsigned string = ++temporary_id;
+    unsigned index = ++temporary_id;
+    unsigned length = ++temporary_id;
+    unsigned result = ++temporary_id;
+    unsigned valid = ++temporary_id;
+    unsigned label = ++temporary_id;
+
+    printf("DEFVAR GF@tmp%u\n", string);
+    printf("DEFVAR GF@tmp%u\n", index);
+    printf("DEFVAR GF@tmp%u\n", length);
+    printf("DEFVAR GF@tmp%u\n", result);
+    printf("DEFVAR GF@tmp%u\n", valid);
+    printf("POPS GF@tmp%u\n", index);
+    printf("POPS GF@tmp%u\n", string);
+    printf("MOVE GF@tmp%u int@0\n", result);
+    printf("STRLEN GF@tmp%u GF@tmp%u\n", length, string);
+    printf("LT GF@tmp%u GF@tmp%u int@0\n", valid, index);
+    printf("JUMPIFEQ $ord_end_%u GF@tmp%u bool@true\n", label, valid);
+    printf("LT GF@tmp%u GF@tmp%u GF@tmp%u\n", valid, index, length);
+    printf("JUMPIFNEQ $ord_end_%u GF@tmp%u bool@true\n", label, valid);
+    printf("STRI2INT GF@tmp%u GF@tmp%u GF@tmp%u\n", result, string, index);
+    printf("LABEL $ord_end_%u\n", label);
+    printf("PUSHS GF@tmp%u\n", result);
+    return ferror(stdout) ? 99 : 0;
+}
+
+static int generate_chr(const Node *call)
+{
+    if (!call_has_arguments(call, "chr", 1)) return 99;
+
+    const Node *args = call->children[0];
+    if (generate_expression(args->children[0]) != 0) return 99;
+
+    unsigned index = ++temporary_id;
+    unsigned result = ++temporary_id;
+    unsigned invalid = ++temporary_id;
+    unsigned label = ++temporary_id;
+
+    printf("DEFVAR GF@tmp%u\n", index);
+    printf("DEFVAR GF@tmp%u\n", result);
+    printf("DEFVAR GF@tmp%u\n", invalid);
+    printf("POPS GF@tmp%u\n", index);
+    printf("MOVE GF@tmp%u string@\n", result);
+    printf("LT GF@tmp%u GF@tmp%u int@0\n", invalid, index);
+    printf("JUMPIFEQ $chr_end_%u GF@tmp%u bool@true\n", label, invalid);
+    printf("GT GF@tmp%u GF@tmp%u int@255\n", invalid, index);
+    printf("JUMPIFEQ $chr_end_%u GF@tmp%u bool@true\n", label, invalid);
+    printf("INT2CHAR GF@tmp%u GF@tmp%u\n", result, index);
+    printf("LABEL $chr_end_%u\n", label);
+    printf("PUSHS GF@tmp%u\n", result);
+    return ferror(stdout) ? 99 : 0;
+}
+
 static int generate_expression(const Node *expression)
 {
     if (expression == NULL) return 99;
@@ -55,6 +126,11 @@ static int generate_expression(const Node *expression)
             printf("PUSHS GF@v%u\n", expression->var_id);
             return 0;
         case NODE_FUNCALL: {
+            if (expression->value != NULL && strcmp(expression->value, "ord") == 0)
+                return generate_ord(expression);
+            if (expression->value != NULL && strcmp(expression->value, "chr") == 0)
+                return generate_chr(expression);
+
             const char *target_type = NULL;
             if (expression->value != NULL &&
                 strcmp(expression->value, "readLine") == 0) {
@@ -147,14 +223,22 @@ static bool expression_supported(const Node *expression)
         case NODE_BINOP:
             return expression->count == 2 && expression_supported(expression->children[0]) &&
                    expression_supported(expression->children[1]);
-        case NODE_FUNCALL:
-            return expression->value != NULL &&
-                   (strcmp(expression->value, "readLine") == 0 ||
-                    strcmp(expression->value, "readInt") == 0 ||
-                    strcmp(expression->value, "readDouble") == 0) &&
-                   expression->count == 1 && expression->children[0] != NULL &&
-                   expression->children[0]->type == NODE_ARGS &&
-                   expression->children[0]->count == 0;
+        case NODE_FUNCALL: {
+            if (expression->value == NULL || expression->count != 1 ||
+                expression->children[0] == NULL ||
+                expression->children[0]->type != NODE_ARGS) return false;
+            const Node *args = expression->children[0];
+            if (strcmp(expression->value, "readLine") == 0 ||
+                strcmp(expression->value, "readInt") == 0 ||
+                strcmp(expression->value, "readDouble") == 0)
+                return args->count == 0;
+            size_t expected = strcmp(expression->value, "ord") == 0 ? 2 :
+                              strcmp(expression->value, "chr") == 0 ? 1 : 0;
+            if (expected == 0 || args->count != expected) return false;
+            for (size_t i = 0; i < args->count; ++i)
+                if (!expression_supported(args->children[i])) return false;
+            return true;
+        }
         default:
             return false;
     }
@@ -229,7 +313,9 @@ static int generate_statement(const Node *statement)
 
     if (strcmp(statement->value, "readLine") == 0 ||
         strcmp(statement->value, "readInt") == 0 ||
-        strcmp(statement->value, "readDouble") == 0) {
+        strcmp(statement->value, "readDouble") == 0 ||
+        strcmp(statement->value, "ord") == 0 ||
+        strcmp(statement->value, "chr") == 0) {
         if (generate_expression(statement) != 0) return 99;
         unsigned discarded = ++temporary_id;
         printf("DEFVAR GF@tmp%u\n", discarded);
@@ -291,7 +377,9 @@ int generate_code(const Node *program)
             (strcmp(statement->value, "print") != 0 &&
              strcmp(statement->value, "readLine") != 0 &&
              strcmp(statement->value, "readInt") != 0 &&
-             strcmp(statement->value, "readDouble") != 0) || statement->count != 1 ||
+             strcmp(statement->value, "readDouble") != 0 &&
+             strcmp(statement->value, "ord") != 0 &&
+             strcmp(statement->value, "chr") != 0) || statement->count != 1 ||
             statement->children[0] == NULL || statement->children[0]->type != NODE_ARGS) {
             fprintf(stderr, "codegen: unsupported function call in main\n");
             return 99;
@@ -299,11 +387,18 @@ int generate_code(const Node *program)
         const Node *args = statement->children[0];
         if (strcmp(statement->value, "readLine") == 0 ||
             strcmp(statement->value, "readInt") == 0 ||
-            strcmp(statement->value, "readDouble") == 0) {
-            if (args->count != 0) {
+            strcmp(statement->value, "readDouble") == 0 ||
+            strcmp(statement->value, "ord") == 0 ||
+            strcmp(statement->value, "chr") == 0) {
+            if ((strcmp(statement->value, "ord") == 0 && args->count != 2) ||
+                (strcmp(statement->value, "chr") == 0 && args->count != 1) ||
+                ((strcmp(statement->value, "ord") != 0 &&
+                  strcmp(statement->value, "chr") != 0) && args->count != 0)) {
                 fprintf(stderr, "codegen: input function takes no arguments\n");
                 return 99;
             }
+            for (size_t j = 0; j < args->count; ++j)
+                if (!expression_supported(args->children[j])) return 99;
             continue;
         }
         for (size_t j = 0; j < args->count; ++j) {
