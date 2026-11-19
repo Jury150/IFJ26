@@ -1,2 +1,0 @@
-var kelemen = -67
-dfhafdsha = (kelemen - 69)

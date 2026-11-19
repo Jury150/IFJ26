@@ -54,6 +54,21 @@ static int generate_expression(const Node *expression)
         case NODE_IDENTIFIER:
             printf("PUSHS GF@v%u\n", expression->var_id);
             return 0;
+        case NODE_FUNCALL: {
+            if (expression->value == NULL ||
+                strcmp(expression->value, "readLine") != 0 ||
+                expression->count != 1 || expression->children[0] == NULL ||
+                expression->children[0]->type != NODE_ARGS ||
+                expression->children[0]->count != 0) {
+                fprintf(stderr, "codegen: only readLine() is supported as an expression call\n");
+                return 99;
+            }
+            unsigned result = ++temporary_id;
+            printf("DEFVAR GF@tmp%u\n", result);
+            printf("READ GF@tmp%u string\n", result);
+            printf("PUSHS GF@tmp%u\n", result);
+            return 0;
+        }
         case NODE_INT2FLOAT:
             if (expression->count != 1) return 99;
             if (generate_expression(expression->children[0]) != 0) return 99;
@@ -122,6 +137,12 @@ static bool expression_supported(const Node *expression)
         case NODE_BINOP:
             return expression->count == 2 && expression_supported(expression->children[0]) &&
                    expression_supported(expression->children[1]);
+        case NODE_FUNCALL:
+            return expression->value != NULL &&
+                   strcmp(expression->value, "readLine") == 0 &&
+                   expression->count == 1 && expression->children[0] != NULL &&
+                   expression->children[0]->type == NODE_ARGS &&
+                   expression->children[0]->count == 0;
         default:
             return false;
     }
@@ -190,8 +211,16 @@ static int generate_statement(const Node *statement)
     if (statement->type != NODE_FUNCALL || statement->value == NULL ||
         statement->count != 1 || statement->children[0] == NULL ||
         statement->children[0]->type != NODE_ARGS) {
-        fprintf(stderr, "codegen: only print statements are supported yet\n");
+        fprintf(stderr, "codegen: unsupported statement\n");
         return 99;
+    }
+
+    if (strcmp(statement->value, "readLine") == 0) {
+        if (generate_expression(statement) != 0) return 99;
+        unsigned discarded = ++temporary_id;
+        printf("DEFVAR GF@tmp%u\n", discarded);
+        printf("POPS GF@tmp%u\n", discarded);
+        return 0;
     }
 
     if (strcmp(statement->value, "print") != 0) {
@@ -245,12 +274,20 @@ int generate_code(const Node *program)
             continue;
         }
         if (statement->type != NODE_FUNCALL || statement->value == NULL ||
-            strcmp(statement->value, "print") != 0 || statement->count != 1 ||
+            (strcmp(statement->value, "print") != 0 &&
+             strcmp(statement->value, "readLine") != 0) || statement->count != 1 ||
             statement->children[0] == NULL || statement->children[0]->type != NODE_ARGS) {
-            fprintf(stderr, "codegen: only declarations, assignments and print are supported in main\n");
+            fprintf(stderr, "codegen: unsupported function call in main\n");
             return 99;
         }
         const Node *args = statement->children[0];
+        if (strcmp(statement->value, "readLine") == 0) {
+            if (args->count != 0) {
+                fprintf(stderr, "codegen: readLine takes no arguments\n");
+                return 99;
+            }
+            continue;
+        }
         for (size_t j = 0; j < args->count; ++j) {
             const Node *arg = args->children[j];
             if (arg == NULL || !expression_supported(arg)) {
