@@ -309,7 +309,7 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
             }
             if (input_terminal != OPERAND) consume(parser); // nacita dalsi token
         } else if (action == E) {
-            if (parser->allow_unit_expression && input_terminal == RIGHT_PAREN && stack.length >= 2 &&
+            if (input_terminal == RIGHT_PAREN && stack.length >= 2 &&
                 !stack.items[stack.length - 1].is_expression &&
                 stack.items[stack.length - 1].terminal == LEFT_PAREN) {
                 stack.length--;

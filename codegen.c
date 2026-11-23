@@ -342,10 +342,41 @@ static int generate_expression(const Node *expression)
                 fprintf(stderr, "codegen: unsupported input function call\n");
                 return 99;
             }
-            unsigned result = 1;
-            printf("READ LF@tmp%u %s\n", result, target_type);
-            printf("PUSHS LF@tmp%u\n", result);
-            return 0;
+            unsigned label = ++temporary_id;
+
+            printf("READ LF@tmp1 %s\n", target_type);
+
+            fputs("TYPE LF@tmp2 LF@tmp1\n", stdout);
+            printf("JUMPIFNEQ $read_done_%u LF@tmp2 string@nil\n", label);
+
+            if (strcmp(target_type, "int") == 0) {
+                fputs("MOVE LF@tmp1 int@0\n", stdout);
+            } else if (strcmp(target_type, "float") == 0) {
+                fputs("MOVE LF@tmp1 float@0x0p+0\n", stdout);
+            } else {
+                fputs("MOVE LF@tmp1 string@\n", stdout);
+            }
+
+            printf("LABEL $read_done_%u\n", label);
+
+            if (strcmp(target_type, "int") == 0) {
+                fputs("LT LF@tmp2 LF@tmp1 int@-2147483648\n", stdout);
+                printf("JUMPIFEQ $read_range_error_%u LF@tmp2 bool@true\n", label);
+
+                fputs("GT LF@tmp2 LF@tmp1 int@2147483647\n", stdout);
+                printf("JUMPIFEQ $read_range_error_%u LF@tmp2 bool@true\n", label);
+
+                printf("JUMP $read_range_done_%u\n", label);
+
+                printf("LABEL $read_range_error_%u\n", label);
+                fputs("MOVE LF@tmp1 int@0\n", stdout);
+
+                printf("LABEL $read_range_done_%u\n", label);
+            }
+
+            fputs("PUSHS LF@tmp1\n", stdout);
+
+            return ferror(stdout) ? 99 : 0;
         }
         case NODE_INT2FLOAT:
             if (expression->count != 1) return 99;
@@ -355,12 +386,16 @@ static int generate_expression(const Node *expression)
         case NODE_UNARY_MINUS:
             if (expression->count != 1) return 99;
             if (expression->data_type == TYPE_DOUBLE) {
-                fputs("PUSHS float@0x0p+0\n", stdout);
+                fputs("PUSHS float@-0x1p+0\n", stdout);
             } else {
                 fputs("PUSHS int@0\n", stdout);
             }
             if (generate_expression(expression->children[0]) != 0) return 99;
-            fputs("SUBS\n", stdout);
+            if (expression->data_type == TYPE_DOUBLE) {
+                fputs("MULS\n", stdout);
+            } else {
+                fputs("SUBS\n", stdout);
+            }
             return 0;
         case NODE_BINOP: {
             if (expression->count != 2 || expression->value == NULL) return 99;
