@@ -8,6 +8,7 @@ static unsigned return_label;
 static DataType current_return_type;
 static const Node *generated_program;
 static int generate_expression(const Node *expression);
+static int generate_print_argument(const Node *arg);
 
 static void generate_escaped_string(const char *text)
 {
@@ -172,6 +173,100 @@ static int generate_unary_builtin(const Node *call) {
     return ferror(stdout) ? 99 : 0;
 }
 
+static int generate_substr(const Node *call) {
+    if (!call_has_arguments(call, "subStr", 3)) {
+        return 99;
+    }
+
+    const Node *args = call->children[0];
+
+    for (size_t i = 0; i < args->count; i++) {
+        int result = generate_expression(args->children[i]);
+        
+        if (result != 0) {
+            return result;
+        }
+    }
+
+    unsigned label = ++temporary_id;
+    fputs("POPS LF@tmp3\n""POPS LF@tmp2\n""POPS LF@tmp1\n", stdout);
+    
+    fputs("LT LF@tmp4 LF@tmp2 int@0\n", stdout);
+    printf("JUMPIFEQ $substr_error_%u LF@tmp4 bool@true\n", label);
+
+    fputs("LT LF@tmp4 LF@tmp3 int@0\n", stdout);
+    printf("JUMPIFEQ $substr_error_%u LF@tmp4 bool@true\n", label);
+
+    fputs("GT LF@tmp4 LF@tmp2 LF@tmp3\n", stdout);
+    printf("JUMPIFEQ $substr_error_%u LF@tmp4 bool@true\n", label);
+
+    fputs("STRLEN LF@tmp5 LF@tmp1\n", stdout);
+
+    fputs("LT LF@tmp4 LF@tmp2 LF@tmp5\n", stdout);
+    printf("JUMPIFEQ $substr_error_%u LF@tmp4 bool@false\n", label);
+
+    fputs("GT LF@tmp4 LF@tmp3 LF@tmp5\n", stdout);
+    printf("JUMPIFEQ $substr_error_%u LF@tmp4 bool@true\n", label);
+
+    fputs("MOVE LF@tmp4 string@\n", stdout);
+
+    printf("LABEL $substr_loop_%u\n", label);
+    printf("JUMPIFEQ $substr_end_%u LF@tmp2 LF@tmp3\n", label);
+
+    fputs("GETCHAR LF@tmp5 LF@tmp1 LF@tmp2\n""CONCAT LF@tmp4 LF@tmp4 LF@tmp5\n""ADD LF@tmp2 LF@tmp2 int@1\n", stdout);
+
+    printf("JUMP $substr_loop_%u\n", label);
+
+    printf("LABEL $substr_end_%u\n", label);
+    fputs("PUSHS LF@tmp4\n", stdout);
+    printf("JUMP $substr_done_%u\n", label);
+
+    printf("LABEL $substr_error_%u\n", label);
+    fputs("EXIT int@40\n", stdout);
+
+    printf("LABEL $substr_done_%u\n", label);
+
+    return ferror(stdout) ? 99 : 0;
+
+}
+
+static int generate_to_str(const Node *call) {
+    if (!call_has_arguments(call, "toStr", 1)) {
+        return 99;
+    }
+
+    const Node *argument = call->children[0]->children[0];
+
+    if (argument == NULL) {
+        return 99;
+    }
+
+    int result = generate_expression(argument);
+
+    if (result != 0) {
+        return result;
+    }
+
+    switch (argument->data_type) {
+        case TYPE_INT:
+            fputs("INT2STRS\n", stdout);
+            break;
+
+        case TYPE_DOUBLE:
+            fputs("FLOAT2STRS\n", stdout);
+            break;
+
+        case TYPE_STRING:
+        case TYPE_UNIT:
+            break;
+
+        default:
+            return 99;
+    }
+
+    return ferror(stdout) ? 99 : 0;
+}
+
 static int generate_expression(const Node *expression)
 {
     if (expression == NULL) return 99;
@@ -196,6 +291,27 @@ static int generate_expression(const Node *expression)
             printf("PUSHS LF@v%u\n", expression->var_id);
             return 0;
         case NODE_FUNCALL: {
+            if (expression->value != NULL && strcmp(expression->value, "print") == 0) {
+                if (!call_has_arguments(expression, "print", 1)) {
+                    return 99;
+                }
+
+                int result = generate_print_argument(expression->children[0]->children[0]);
+
+                if (result != 0) {
+                    return result;
+                }
+
+                fputs("PUSHS string@()\n", stdout);
+
+                return ferror(stdout) ? 99 : 0;
+            }
+            if (expression->value != NULL && strcmp(expression->value, "toStr") == 0) {
+                return generate_to_str(expression);
+            }
+            if (expression->value != NULL && strcmp(expression->value, "subStr") == 0) {
+                return generate_substr(expression);
+            }
             if (expression->value != NULL && (strcmp(expression->value, "strLength") == 0 || strcmp(expression->value, "toInt") == 0)) {
                 return generate_unary_builtin(expression);
             }
