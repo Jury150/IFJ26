@@ -4,7 +4,7 @@ TARGET = ifj26
 SOURCES = main.c scanner.c parser.c str_manage.c expressions.c errors.c ast.c semantics.c symtable.c scope.c codegen.c
 HEADERS = scanner.h parser.h str_manage.h expressions.h errors.h ast.h semantics.h symtable.h scope.h types.h codegen.h
 
-.PHONY: all run test test-semantics test-memory clean
+.PHONY: all run test test-semantics test-memory test-parser test-codegen-deep clean
 
 # Accept both `make run file.scala` and `make run PROGRAM=file.scala`.
 PROGRAM ?= $(word 2,$(MAKECMDGOALS))
@@ -44,6 +44,9 @@ test-memory:
 
 test-parser:
 	bash ./test_parser.sh
+
+test-codegen-deep:
+	python3 tests/codegen_deep/run.py
 
 clean:
 	rm -f $(TARGET)
