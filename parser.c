@@ -565,7 +565,11 @@ int parse_fundef(Parser *parser, Node **out) {
 
     int result;
     if (match(parser, T_EOL)) result = parse_block(parser, &body);
-    else result = parse_expression(parser, &body);
+    else {
+        parser->allow_unit_expression = true;
+        result = parse_expression(parser, &body);
+        parser->allow_unit_expression = false;
+    }
 
     if (result != 0) {
         node_free(fn);

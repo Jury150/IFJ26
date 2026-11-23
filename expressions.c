@@ -312,6 +312,7 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
             if (input_terminal == RIGHT_PAREN && stack.length >= 2 &&
                 !stack.items[stack.length - 1].is_expression &&
                 stack.items[stack.length - 1].terminal == LEFT_PAREN) {
+                if (!parser->allow_unit_expression) break;
                 stack.length--;
                 if (!stack_push(&stack, expression_item(node_new(NODE_UNIT, NULL)))) break;
                 expects_operand = false;
