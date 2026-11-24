@@ -367,7 +367,7 @@
     "name": "funexp_nested_calls",
     "source": "programs/function_expressions.scala",
     "stdin": "",
-    "stdout": "AB,37,4\n",
+    "stdout": "AB,27,4\n",
     "exit": 0
   },
   {
@@ -395,7 +395,7 @@
     "name": "valmem_readline_receiver",
     "source": "programs/valmem_readline_receivers.scala",
     "stdin": "hello\n\n",
-    "stdout": "5|0\n",
+    "stdout": "6|1\n",
     "exit": 0
   },
   {

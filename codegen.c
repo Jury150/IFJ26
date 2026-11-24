@@ -142,7 +142,7 @@ static int generate_unary_builtin(const Node *call) {
     }
 
     bool is_length = strcmp(call->value, "strLength") == 0;
-    bool is_to_int = strcmp(call->value, "$valmem_toInt") == 0;
+    bool is_to_int = strcmp(call->value, "toInt") == 0 || strcmp(call->value, "$valmem_toInt") == 0;
     bool is_floor = strcmp(call->value, "$valmem_floor") == 0;
 
     if (!is_length && !is_to_int && !is_floor) {
@@ -329,7 +329,8 @@ static int generate_expression(const Node *expression) {
             return generate_substr(expression);
         }
         if (expression->value != NULL &&
-            (strcmp(expression->value, "strLength") == 0 || strcmp(expression->value, "$valmem_toInt") == 0 ||
+            (strcmp(expression->value, "strLength") == 0 || strcmp(expression->value, "toInt") == 0 ||
+             strcmp(expression->value, "$valmem_toInt") == 0 ||
              strcmp(expression->value, "$valmem_floor") == 0)) {
             return generate_unary_builtin(expression);
         }
