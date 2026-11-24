@@ -36,20 +36,20 @@ typedef enum {
 
 static const PrecedenceAction precedence_table[SIZE][SIZE] = {/*          u- *  /  +  -  <  <= >  >= == != (  )  $  i */
                                                               /* "u-" */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "*" */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "/" */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "+" */ {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "-" */ {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "<" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+                                                              /* "*"  */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+                                                              /* "/"  */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+                                                              /* "+"  */ {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
+                                                              /* "-"  */ {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
+                                                              /* "<"  */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
                                                               /* "<=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* ">" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
+                                                              /* ">"  */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
                                                               /* ">=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
                                                               /* "==" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
                                                               /* "!=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* "(" */ {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
-                                                              /* ")" */ {F, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
-                                                              /* "$" */ {S, S, S, S, S, S, S, S, S, S, S, S, F, F, S},
-                                                              /* "i" */ {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}};
+                                                              /* "("  */ {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
+                                                              /* ")"  */ {F, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
+                                                              /* "$"  */ {S, S, S, S, S, S, S, S, S, S, S, S, F, F, S},
+                                                              /* "i"  */ {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}};
 
 typedef struct {
     bool is_expression;
@@ -304,12 +304,13 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
         return 99;
     }
 
-    while (true) { 
-        if (check(parser, T_RIGHT_BRACKET) && !stack_has_open_parenthesis(&stack) && expression_is_complete (&stack)) { //podmienka aby nespapal )
+    while (true) {
+        if (check(parser, T_RIGHT_BRACKET) && !stack_has_open_parenthesis(&stack) &&
+            expression_is_complete(&stack)) { //podmienka aby nespapal )
             result = 0;
             break;
         }
-        
+
         if (check(parser, T_EOL) &&
             stack_has_open_parenthesis(&stack)) { // kontrola konca riadku a neuzavretej zatvorky
             consume(parser);
