@@ -369,5 +369,12 @@
     "stdin": "",
     "stdout": "AB,37,4\n",
     "exit": 0
+  },
+  {
+    "name": "funexp_argument_order_and_expressions",
+    "source": "programs/function_expression_order.scala",
+    "stdin": "",
+    "stdout": "ABC:243\n",
+    "exit": 0
   }
 ]
