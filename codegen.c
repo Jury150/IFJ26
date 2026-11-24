@@ -142,9 +142,10 @@ static int generate_unary_builtin(const Node *call) {
     }
 
     bool is_length = strcmp(call->value, "strLength") == 0;
-    bool is_to_int = strcmp(call->value, "toInt") == 0;
+    bool is_to_int = strcmp(call->value, "$valmem_toInt") == 0;
+    bool is_floor = strcmp(call->value, "$valmem_floor") == 0;
 
-    if (!is_length && !is_to_int) {
+    if (!is_length && !is_to_int && !is_floor) {
         return 99;
     }
 
@@ -161,6 +162,18 @@ static int generate_unary_builtin(const Node *call) {
 
     if (is_length) {
         fputs("STRLEN LF@tmp1 LF@tmp1\n", stdout);
+    } else if (is_floor) {
+        unsigned label = ++temporary_id;
+        fputs("MOVE LF@tmp2 LF@tmp1\n", stdout);
+        fputs("EQ LF@tmp3 LF@tmp1 float@0x0p+0\n", stdout);
+        printf("JUMPIFEQ $floor_done_%u LF@tmp3 bool@true\n", label);
+        fputs("FLOAT2INT LF@tmp2 LF@tmp1\n", stdout);
+        fputs("INT2FLOAT LF@tmp2 LF@tmp2\n", stdout);
+        fputs("GT LF@tmp3 LF@tmp2 LF@tmp1\n", stdout);
+        printf("JUMPIFNEQ $floor_done_%u LF@tmp3 bool@true\n", label);
+        fputs("SUB LF@tmp2 LF@tmp2 float@0x1p+0\n", stdout);
+        printf("LABEL $floor_done_%u\n", label);
+        fputs("MOVE LF@tmp1 LF@tmp2\n", stdout);
     } else {
         fputs("FLOAT2INT LF@tmp1 LF@tmp1\n", stdout);
     }
@@ -316,7 +329,8 @@ static int generate_expression(const Node *expression) {
             return generate_substr(expression);
         }
         if (expression->value != NULL &&
-            (strcmp(expression->value, "strLength") == 0 || strcmp(expression->value, "toInt") == 0)) {
+            (strcmp(expression->value, "strLength") == 0 || strcmp(expression->value, "$valmem_toInt") == 0 ||
+             strcmp(expression->value, "$valmem_floor") == 0)) {
             return generate_unary_builtin(expression);
         }
         if (expression->value != NULL && strcmp(expression->value, "ord") == 0)

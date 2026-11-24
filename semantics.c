@@ -1155,6 +1155,28 @@ int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out) 
         return 99;
     }
 
+    // kontroluje ci je vytvoreny uzol pre valmem extension
+    bool is_valmem_to_int = strcmp(node->value, "$valmem_toInt") == 0;
+    bool is_valmem_floor = strcmp(node->value, "$valmem_floor") == 0;
+    if (is_valmem_to_int || is_valmem_floor) {
+        if (args->count != 1) {
+            return 99;
+        }
+
+        DataType receiver_type;
+        int result = semantic_expression_type(stack, args->children[0], &receiver_type); //zisti typ vyrazu napr cislo.floor
+        if (result != 0) {
+            return result;
+        }
+        if (receiver_type != TYPE_DOUBLE) { //ak neprevadzame double 
+            return 5;
+        }
+
+        *type_out = is_valmem_to_int ? TYPE_INT : TYPE_DOUBLE; //na int vrati int inak zaokruhli
+        node->data_type = *type_out;
+        return 0;
+    }
+
     Symbol *function = scope_find(stack, node->value);
 
     if (function == NULL) {

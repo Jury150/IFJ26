@@ -376,5 +376,33 @@
     "stdin": "",
     "stdout": "ABC:243\n",
     "exit": 0
+  },
+  {
+    "name": "valmem_all_members_and_receivers",
+    "source": "programs/valmem_values.scala",
+    "stdin": "",
+    "stdout": "abc|42|12.50|()|12|3|0|-2.00|1.00\n",
+    "exit": 0
+  },
+  {
+    "name": "valmem_chaining_precedence_and_function_results",
+    "source": "programs/valmem_chaining_precedence.scala",
+    "stdin": "",
+    "stdout": "2|11|4|2.00|4|[2.00]\n",
+    "exit": 0
+  },
+  {
+    "name": "valmem_readline_receiver",
+    "source": "programs/valmem_readline_receivers.scala",
+    "stdin": "hello\n\n",
+    "stdout": "5|0\n",
+    "exit": 0
+  },
+  {
+    "name": "valmem_readline_eof_receiver",
+    "source": "programs/valmem_readline_receivers.scala",
+    "stdin": "",
+    "stdout": "0|0\n",
+    "exit": 0
   }
 ]

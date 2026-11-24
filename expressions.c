@@ -292,11 +292,70 @@ static bool expression_is_complete(const PrecedenceStack *stack) { // overenie c
            !stack->items[0].is_expression && stack->items[0].terminal == END && stack->items[1].is_expression;
 }
 
+static const char *value_member_function(const char *member) { //prelozenie operacie 
+    if (strcmp(member, "toString") == 0) {
+        return "toStr";
+    }
+    if (strcmp(member, "toInt") == 0) {
+        return "$valmem_toInt";
+    }
+    if (strcmp(member, "floor") == 0) {
+        return "$valmem_floor";
+    }
+    if (strcmp(member, "length") == 0) {
+        return "strLength";
+    }
+    return NULL;
+}
+
+static bool parse_value_member(Parser *parser, PrecedenceStack *stack) {
+    if (parser->current_token != T_DOT) {
+        return false;
+    }
+    if (stack->length <= 1) {
+        syntax_error(parser, " ocakavame hodnotu pred bodkou");
+        return false;
+    }
+
+    //
+    int terminal = top_terminal(stack); //kontrola vrchu a redukcia 
+    while (terminal == OPERAND || terminal == RIGHT_PAREN || terminal == UNARY_MINUS) {
+        if (!reduce_stack(stack)) {
+            syntax_error(parser, "ocakavame hodnotu pred bodkou");
+            return false;
+        }
+        terminal = top_terminal(stack);
+    }
+
+    consume(parser); // overenie ci ide po bodke valmem funkcia
+    if (!check(parser, T_IDENTIFICATOR)) {
+        syntax_error(parser, "nazov clena po bodke");
+        return false;
+    }
+
+    const char *function_name = value_member_function(parser->token_attribute.str); //kontrola ci mame 4 operacie ktore su podporovane  
+    if (function_name == NULL) {
+        syntax_error(parser, "toString, toInt, floor alebo length");
+        return false;
+    }
+    //napr text.length
+    Node *receiver = stack->items[stack->length - 1].node; //ukazuje na uzol text
+    Node *args = node_new(NODE_ARGS, NULL); //vytvori miesto v zozname argumentov pre text
+    Node *call = node_new(NODE_FUNCALL, function_name); //vytvori miesto pre length
+    node_add(args, receiver);
+    node_add(call, args);
+    stack->items[stack->length - 1].node = call; //nahradi text uzol s strlength(text)
+
+    consume(parser); //spapa mnam mnam length
+    return true;
+}
+
 int parse_expression(Parser *parser, Node **out) { // telo parsera
     PrecedenceStack stack = {0};
     bool expects_operand = true; // kvoli unarnemu minus
     size_t expression_indent = parser->scanner->token.indent;
     int result = 2; // syntakticka chyba keby sa nepodarilo
+    bool syntax_error_reported = false;
     *out = NULL;
 
     if (!stack_push(&stack, terminal_item(END))) { // vkladanie $ na zaciatok stacku ak nepodari tak chyba 99
@@ -309,6 +368,17 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
             expression_is_complete(&stack)) { //podmienka aby nespapal )
             result = 0;
             break;
+        }
+
+        if (check(parser, T_DOT)) {
+            if (expects_operand) {
+                break;
+            }
+            if (!parse_value_member(parser, &stack)) {
+                syntax_error_reported = true;
+                break;
+            }
+            continue;
         }
 
         if (check(parser, T_EOL) &&
@@ -403,7 +473,7 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
 
     free(stack.items);
 
-    if (result == 2)
+    if (result == 2 && !syntax_error_reported)
         syntax_error(parser, "divine intellect");
 
     return result;
