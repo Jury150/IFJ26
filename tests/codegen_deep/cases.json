@@ -362,5 +362,12 @@
     "stdin": "127\n",
     "stdout": "127\n",
     "exit": 0
+  },
+  {
+    "name": "funexp_nested_calls",
+    "source": "programs/function_expressions.scala",
+    "stdin": "",
+    "stdout": "AB,37,4\n",
+    "exit": 0
   }
 ]

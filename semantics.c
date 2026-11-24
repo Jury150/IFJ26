@@ -905,6 +905,12 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
         return 99;
     }
 
+    // Calls can appear anywhere an expression is accepted (including another
+    // call's arguments), so route them through the same signature/type checks.
+    if (node->type == NODE_FUNCALL) {
+        return semantic_call_type(stack, node, type_out);
+    }
+
     //pridanie rozpoznania unarneho minusu
     //najprv rekurzivne zistim typ 'x' cez hash
     //potom existujuca 'semantic_unary_type'

@@ -304,7 +304,12 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
         return 99;
     }
 
-    while (true) {
+    while (true) { 
+        if (check(parser, T_RIGHT_BRACKET) && !stack_has_open_parenthesis(&stack) && expression_is_complete (&stack)) { //podmienka aby nespapal )
+            result = 0;
+            break;
+        }
+        
         if (check(parser, T_EOL) &&
             stack_has_open_parenthesis(&stack)) { // kontrola konca riadku a neuzavretej zatvorky
             consume(parser);
