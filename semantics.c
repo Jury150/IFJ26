@@ -1176,8 +1176,7 @@ int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out) 
     for (size_t i = 0; i < args->count; i++) {
         Node *arg = args->children[i];
 
-        if (arg == NULL || (arg->type != NODE_INT && arg->type != NODE_DOUBLE && arg->type != NODE_STRING &&
-                            arg->type != NODE_UNIT && arg->type != NODE_IDENTIFIER)) {
+        if (arg == NULL || !semantic_is_expression_node(arg)) {
             free(types);
             return 99;
         }

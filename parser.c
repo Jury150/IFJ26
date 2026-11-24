@@ -216,32 +216,6 @@ int parse_params(Parser *parser, Node **out) {
     *out = params;
     return 0;
 }
-
-// +----------------------------------------------------------------------------+
-// | @brief Spracuje dalsie argumenty oddelene ciarkou a prida ich do uzla args
-// +----------------------------------------------------------------------------+
-int parse_next_args(Parser *parser, Node *args) {
-    if (!match(parser, T_COMMA))
-        return 0;
-
-    switch (parser->current_token) {
-    case T_IDENTIFICATOR:
-    case T_NUMBER:
-    case T_ZERO:
-    case T_DOUBLE:
-    case T_STRING:
-    case T_LONG_STRING:
-        node_add(args, operand_node(parser));
-        consume(parser);
-        break;
-
-    default:
-        return syntax_error(parser, "literal alebo identifikator");
-    }
-
-    return parse_next_args(parser, args);
-}
-
 // +-----------------------------------------------------------------+
 // | @brief Spracuje argumenty volania funkcie a vrati jeho AST uzol
 // +-----------------------------------------------------------------+
@@ -253,27 +227,25 @@ int parse_args(Parser *parser, Node **out) {
         *out = args;
         return 0;
     }
+//parsuje argumenty po ciarke prida uz hotovy argument do args a ide dalej na dalsi argument
+    while (true) {
+        Node *argument = NULL;
+        int result = parse_expression(parser, &argument);
+        if (result != 0) {
+            node_free(argument);
+            node_free(args);
+            return result;
+        }
 
-    switch (parser->current_token) {
-    case T_IDENTIFICATOR:
-    case T_NUMBER:
-    case T_ZERO:
-    case T_DOUBLE:
-    case T_STRING:
-    case T_LONG_STRING:
-        node_add(args, operand_node(parser));
-        consume(parser);
-        break;
+        node_add(args, argument);
 
-    default:
-        node_free(args);
-        return syntax_error(parser, "literal alebo identifikator");
-    }
+        if (!match(parser, T_COMMA))
+            break;
 
-    int result = parse_next_args(parser, args);
-    if (result != 0) {
-        node_free(args);
-        return result;
+        if (check(parser, T_RIGHT_BRACKET)) {
+            node_free(args);
+            return syntax_error(parser, "vyraz po ciarke");
+        }
     }
 
     *out = args;

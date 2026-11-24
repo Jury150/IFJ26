@@ -218,6 +218,7 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal,
     case T_EOL:
     case T_EOF:
     case T_SEMICOLON:
+    case T_COMMA: //sluzi ako hranica medzi argumentami pre funexp
     case KW_THEN:
     case KW_DO:
         *terminal = END;
