@@ -7,19 +7,16 @@
 #ifndef SCANNER_H
 #define SCANNER_H
 
-#include <stdlib.h>
-#include <stdio.h>
-#include <stdbool.h>
-#include <string.h>
 #include "str_manage.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-typedef enum {
-    E_LEADING_TAB,
-    E_INVALID_CHARACTER
-} LexerError;
+typedef enum { E_LEADING_TAB, E_INVALID_CHARACTER } LexerError;
 
 typedef struct {
-    const char* keyword;
+    const char *keyword;
     int token;
 } Table;
 
@@ -134,11 +131,10 @@ enum State {
     S_MINUS,
 };
 
-
 void scanner_init(Scanner *, FILE *);
 int get_token(Scanner *, String *);
 extern const Table keywords[];
-Token keyword_finder(const char* a);
-char* token_to_text(Token token);
+Token keyword_finder(const char *a);
+char *token_to_text(Token token);
 
 #endif

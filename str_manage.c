@@ -1,12 +1,13 @@
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
-#include <limits.h>
 #include "str_manage.h"
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-int strInit(String *s){
+
+int strInit(String *s) {
     s->str = malloc(sizeof(char));
-    if (s->str == NULL){
+    if (s->str == NULL) {
         fprintf(stderr, "Malloc error.\n");
         return 1;
     }
@@ -17,12 +18,12 @@ int strInit(String *s){
     return 0;
 }
 
-int strAddChar(String *s, char c){
-    if (s->length == INT_MAX){
+int strAddChar(String *s, char c) {
+    if (s->length == INT_MAX) {
         return 1;
     }
-    char *resized = realloc(s->str, ((size_t)s->length + 2)*sizeof(char));
-    if(resized == NULL){
+    char *resized = realloc(s->str, ((size_t)s->length + 2) * sizeof(char));
+    if (resized == NULL) {
         fprintf(stderr, "Malloc error.\n");
         return 1;
     }
@@ -34,19 +35,16 @@ int strAddChar(String *s, char c){
 
     return 0;
 }
- 
-int strCompare(String *s, char *c){
-    return strcmp(s->str, c);
-}
 
-void strClear(String *s){
+int strCompare(String *s, char *c) { return strcmp(s->str, c); }
+
+void strClear(String *s) {
     s->length = 0;
     s->str[0] = '\0';
 }
 
-void strFree(String *s){
+void strFree(String *s) {
     free(s->str);
     s->str = NULL;
     s->length = 0;
 }
-

@@ -1,16 +1,16 @@
 #include "symtable.h"
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 //funkcia prevedie nazov na index do pola buckets
 //hash * 31 -> zapojenie doterajsieho vysledku
 //pripocitam ciselnu hodnotu aktualneho znaku
 //"% SYMTABLE_BUCKET_COUNT" -> udrzi index medzi 0 - 100
 //"name++" -> posunie ukazovatel na dalsi znak
-static size_t symtable_hash(const char *name){
+static size_t symtable_hash(const char *name) {
     size_t hash = 0;
 
-    while (*name != '\0'){
+    while (*name != '\0') {
         hash = (hash * 31 + (unsigned char)*name) % SYMTABLE_BUCKET_COUNT;
         name++;
     }
@@ -19,9 +19,9 @@ static size_t symtable_hash(const char *name){
 }
 
 //nastavenie vsetkych 101 ukazovatelov na NULL
-//t.j. tabulka je prazdna 
-void symtable_init(Symtable *table){
-    for (size_t i = 0; i < SYMTABLE_BUCKET_COUNT; i++){
+//t.j. tabulka je prazdna
+void symtable_init(Symtable *table) {
+    for (size_t i = 0; i < SYMTABLE_BUCKET_COUNT; i++) {
         table->buckets[i] = NULL;
     }
 }
@@ -30,13 +30,13 @@ void symtable_init(Symtable *table){
 //strcmp -> nazvy su rovnake
 //nazov sedi -> vratime ukazovatel na najdeny symbol
 //inak next
-//ak dojdeme na koniec vratime NULL -> symbol neexistuje 
-Symbol *symtable_find(const Symtable *table, const char *name){
+//ak dojdeme na koniec vratime NULL -> symbol neexistuje
+Symbol *symtable_find(const Symtable *table, const char *name) {
     size_t index = symtable_hash(name);
     Symbol *current = table->buckets[index];
 
-    while (current != NULL){
-        if (strcmp(current->name, name) == 0){
+    while (current != NULL) {
+        if (strcmp(current->name, name) == 0) {
             return current;
         }
 
@@ -51,20 +51,20 @@ Symbol *symtable_find(const Symtable *table, const char *name){
 //2. malloc vytvori priestor na nazov
 //"strcpy" -> skopiruje nazov do pamate ktoru vlastni tabulka
 //na konci vkladam polozku na zaciatku prislusneho zoznamu
-SymtableResult symtable_insert(Symtable *table, const char *name, SymbolKind kind){
-    if (symtable_find(table, name) != NULL){
+SymtableResult symtable_insert(Symtable *table, const char *name, SymbolKind kind) {
+    if (symtable_find(table, name) != NULL) {
         return SYMTABLE_EXISTS;
     }
 
     Symbol *item = malloc(sizeof *item);
 
-    if (item == NULL){
+    if (item == NULL) {
         return SYMTABLE_ALLOC_ERROR;
     }
 
     item->name = malloc(strlen(name) + 1);
-    
-    if (item->name == NULL){
+
+    if (item->name == NULL) {
         free(item);
         return SYMTABLE_ALLOC_ERROR;
     }
@@ -73,7 +73,7 @@ SymtableResult symtable_insert(Symtable *table, const char *name, SymbolKind kin
     size_t index = symtable_hash(name);
     item->next = table->buckets[index];
     item->kind = kind;
-    if (kind == SYMBOL_VARIABLE){
+    if (kind == SYMBOL_VARIABLE) {
         item->data.variable.type = TYPE_UNKNOWN;
         item->data.variable.is_mutable = false;
     } else {
@@ -93,13 +93,13 @@ SymtableResult symtable_insert(Symtable *table, const char *name, SymbolKind kin
 //prechadzam vsetky indexy a na kazdom uvolnim zoznam
 //na konci nastavim zaciatok zoznamu na NULL
 //t.j. tabulka zostane prazdna a mozem ju znova pouzivat
-void symtable_free(Symtable *table){
-    for (size_t i = 0; i < SYMTABLE_BUCKET_COUNT; i++){
+void symtable_free(Symtable *table) {
+    for (size_t i = 0; i < SYMTABLE_BUCKET_COUNT; i++) {
         Symbol *current = table->buckets[i];
 
-        while (current != NULL){
+        while (current != NULL) {
             Symbol *next = current->next;
-            if (current->kind == SYMBOL_FUNCTION){
+            if (current->kind == SYMBOL_FUNCTION) {
                 free(current->data.function.param_types);
             }
             free(current->name);

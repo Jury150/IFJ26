@@ -28,5 +28,4 @@ Symbol *scope_find_current(const ScopeStack *stack, const char *name);
 
 SymtableResult scope_insert(ScopeStack *stack, const char *name, SymbolKind kind);
 
-
 #endif

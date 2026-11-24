@@ -1,10 +1,9 @@
+#include "codegen.h"
 #include "parser.h"
 #include "semantics.h"
-#include "codegen.h"
 
 /* Zdrojovy program zo stdin: scanner -> parser -> semantika. */
-int main(void)
-{
+int main(void) {
     String attribute;
     if (strInit(&attribute) != 0) {
         return 99;

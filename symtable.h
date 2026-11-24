@@ -1,11 +1,11 @@
 #ifndef SYMTABLE_H
 #define SYMTABLE_H
 
-#include <stdbool.h>
-#include <stddef.h>
+#include "ast.h"
 #include "scanner.h"
 #include "types.h"
-#include "ast.h"
+#include <stdbool.h>
+#include <stddef.h>
 
 #define SYMTABLE_BUCKET_COUNT 101
 
@@ -14,17 +14,10 @@
 //FN_PENDING znamena, ze telo este nebolo analyzovane
 //FN_IN_PROGRESS znamena, ze telo sa prave analyzuje a dalsie volanie je rekurzia
 //FN_DONE znamena, ze telo je analyzovane a navratovy typ je znamy
-typedef enum {
-    FN_PENDING,
-    FN_IN_PROGRESS,
-    FN_DONE
-} FunctionState;
+typedef enum { FN_PENDING, FN_IN_PROGRESS, FN_DONE } FunctionState;
 
 //rozlisuje premennu a funkciu
-typedef enum {
-    SYMBOL_VARIABLE,
-    SYMBOL_FUNCTION
-} SymbolKind;
+typedef enum { SYMBOL_VARIABLE, SYMBOL_FUNCTION } SymbolKind;
 
 //uchovava typ a rozlisuje var od val
 //parametre funkcii neskor ulozime ako nemodofikovatelne premenne
@@ -69,12 +62,7 @@ typedef struct {
     Symbol *buckets[SYMTABLE_BUCKET_COUNT];
 } Symtable;
 
-typedef enum {
-    SYMTABLE_OK,
-    SYMTABLE_EXISTS,
-    SYMTABLE_ALLOC_ERROR,
-    SYMTABLE_NO_SCOPE
-} SymtableResult;
+typedef enum { SYMTABLE_OK, SYMTABLE_EXISTS, SYMTABLE_ALLOC_ERROR, SYMTABLE_NO_SCOPE } SymtableResult;
 
 void symtable_init(Symtable *table);
 
@@ -83,6 +71,5 @@ Symbol *symtable_find(const Symtable *table, const char *name);
 SymtableResult symtable_insert(Symtable *table, const char *name, SymbolKind kind);
 
 void symtable_free(Symtable *table);
-
 
 #endif

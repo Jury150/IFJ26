@@ -3,12 +3,12 @@
 
 #include "ast.h"
 #include "scanner.h"
-#include "symtable.h"
 #include "scope.h"
+#include "symtable.h"
 
-#include <stdlib.h>
-#include <stdio.h>
 #include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 //spolocny stav jednej analyzy programu
@@ -24,16 +24,18 @@ typedef struct {
 } SemanticContext;
 
 typedef struct {
-    DataType type; //typ vysledku prikazu ak vykonavanie pokracuje
+    DataType type;      //typ vysledku prikazu ak vykonavanie pokracuje
     bool falls_through; //true -> pokial moze pokracovat nasledujucim prikazom
-    bool requires_explicit_unit; //pripad kedy prikaz moze byt na konci tela funkcie pri explicitnom navratovom type UNIT
-} SemanticFlow; //pri uspesnom return je false -> pole 'type' vtedy nepouzijem
+    bool
+        requires_explicit_unit; //pripad kedy prikaz moze byt na konci tela funkcie pri explicitnom navratovom type UNIT
+} SemanticFlow;                 //pri uspesnom return je false -> pole 'type' vtedy nepouzijem
 
 DataType semantic_type_from_token(Token token);
 
 bool semantic_type_compatible(DataType expected, DataType actual);
 
-int semantic_declare_variable(ScopeStack *stack, const char *name, DataType declared_type, DataType value_type, bool is_mutable);
+int semantic_declare_variable(ScopeStack *stack, const char *name, DataType declared_type, DataType value_type,
+                              bool is_mutable);
 
 int semantic_check_assignment(const ScopeStack *stack, const char *name, DataType value_type);
 

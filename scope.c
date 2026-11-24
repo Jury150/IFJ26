@@ -2,9 +2,7 @@
 #include <stdlib.h>
 
 //inicializovanie scope
-void scope_init(ScopeStack *stack){
-    stack->top = NULL;
-}
+void scope_init(ScopeStack *stack) { stack->top = NULL; }
 
 //otvori novy rozsah
 //alokuje strukturu obsahujucu hash table
@@ -14,10 +12,10 @@ void scope_init(ScopeStack *stack){
 //pri uspechu -> true
 //pri nedostatku pamate -> false
 //pri zlyhani -> zasobnik nezmeneny
-bool scope_push(ScopeStack *stack){
+bool scope_push(ScopeStack *stack) {
     Scope *scope = malloc(sizeof *scope);
 
-    if (scope == NULL){
+    if (scope == NULL) {
         return false;
     }
 
@@ -33,8 +31,8 @@ bool scope_push(ScopeStack *stack){
 //nastavime jeho rodica ako novy aktualny rozsah
 //uvolnime vsetky symboly v zatvaranom rozsahu
 //uvolnime samotny rozsah
-void scope_pop(ScopeStack *stack){
-    if (stack->top == NULL){
+void scope_pop(ScopeStack *stack) {
+    if (stack->top == NULL) {
         return;
     }
 
@@ -47,8 +45,8 @@ void scope_pop(ScopeStack *stack){
 //postupne zatvori vsetky zostavajuce rozsahy
 //pouzijeme pri ukonceni semantickej analyzy
 //pouzijeme i ked analyza konci chybou
-void scope_free(ScopeStack *stack){
-    while (stack->top != NULL){
+void scope_free(ScopeStack *stack) {
+    while (stack->top != NULL) {
         scope_pop(stack);
     }
 }
@@ -57,13 +55,13 @@ void scope_free(ScopeStack *stack){
 //ak meno nenajdem -> prejdem k rodicovi
 //vraciam prvy najdeny symbol -> vnutorna premenna prekryje rovnomennu vonkajsiu
 //pri pouziti premennej
-Symbol *scope_find(const ScopeStack *stack, const char *name){
+Symbol *scope_find(const ScopeStack *stack, const char *name) {
     const Scope *scope = stack->top;
 
-    while (scope != NULL){
+    while (scope != NULL) {
         Symbol *symbol = symtable_find(&scope->symbols, name);
 
-        if (symbol != NULL){
+        if (symbol != NULL) {
             return symbol;
         }
 
@@ -75,8 +73,8 @@ Symbol *scope_find(const ScopeStack *stack, const char *name){
 
 //hlada iba v aktualnom rozsahu
 //pri novej deklaracii
-Symbol *scope_find_current(const ScopeStack *stack, const char *name){
-    if (stack->top == NULL){
+Symbol *scope_find_current(const ScopeStack *stack, const char *name) {
+    if (stack->top == NULL) {
         return NULL;
     }
 
@@ -87,8 +85,8 @@ Symbol *scope_find_current(const ScopeStack *stack, const char *name){
 //rovnake meno v aktualnom rozsahu -> SYMTABLE_EXISTS
 //rovnake meno v nadradenom rozsahu -> vlozeniu neprekaza
 //pokial rozsah nie je otvoreny -> SYMTABLE_NO_SCOPE
-SymtableResult scope_insert(ScopeStack *stack, const char *name, SymbolKind kind){
-    if (stack->top == NULL){
+SymtableResult scope_insert(ScopeStack *stack, const char *name, SymbolKind kind) {
+    if (stack->top == NULL) {
         return SYMTABLE_NO_SCOPE;
     }
 
