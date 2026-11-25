@@ -15,10 +15,12 @@
 // | ✓ PROGRAM         :: PROLOG, {FUNDEF}, MAINFUN, {FUNDEF}
 // | ✓ PROLOG          :: KW_IMPORT, "ifj26.*", T_EOL
 // | ✓ MAINFUN         :: "@main", {EOL}, KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, T_EOL, BLOCK
-// | ✓ FUNDEF          :: KW_DEF, T_IDENTIFICATOR, T_LEFT_BRACKET, {PARAMS}, T_RIGHT_BRACKET, T_COLON, TYPE, T_EQUAL, ((T_EOL, BLOCK) | EXPR | FUNCALL)
+// | ✓ FUNDEF          :: KW_DEF, T_IDENTIFICATOR, {PARAM_LIST}, T_COLON, TYPE, T_EQUAL, ((T_EOL, BLOCK) | EXPR | FUNCALL)
+// | ✓ PARAM_LIST      :: T_LEFT_BRACKET, {PARAMS}, T_RIGHT_BRACKET
 // | ✓ BLOCK           :: STATEMENT, NEXT_STATEMENT, T_EOL
 // | ✓ STATEMENT       :: VAR | VAL | FUNCALL | KW_RETURN | IF | WHILE | ASSIGN | EXPR
-// | ✓ FUNCALL         :: T_IDENTIFICATOR, T_LEFT_BRACKET, ARGS, T_RIGHT_BRACKET
+// | ✓ FUNCALL         :: T_IDENTIFICATOR, ARG_LIST, {ARG_LIST}
+// | ✓ ARG_LIST        :: T_LEFT_BRACKET, ARGS, T_RIGHT_BRACKET
 // | ✓ TYPE		       :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
 // | ✓ PARAMS		   :: eps | (T_IDENTIFICATOR, T_COLON, TYPE), {NEXT_PARAMS}
 // | ✓ ARGS		       :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
@@ -216,6 +218,69 @@ int parse_params(Parser *parser, Node **out) {
     *out = params;
     return 0;
 }
+// +----------------------------------------------------------------------------------------------+
+// | @brief Prida pocet prvkov dalsieho zoznamu do tvaru zoznamov (PARAMLISTS), napr. "1,1,1"
+// | node = uzol NODE_PARAMS alebo NODE_ARGS, tvar je ulozeny v jeho value
+// | "" = ziadny zoznam, "0" = jeden prazdny zoznam, "0,1" = prazdny zoznam a zoznam s jednym prvkom
+// +----------------------------------------------------------------------------------------------+
+static int append_list_size(Node *node, size_t size) {
+    size_t length = node->value != NULL ? strlen(node->value) : 0;
+    char number[32];
+    int written = snprintf(number, sizeof number, "%s%zu", length > 0 ? "," : "", size);
+
+    if (written < 0 || (size_t)written >= sizeof number)
+        return 99;
+
+    char *value = realloc(node->value, length + (size_t)written + 1);
+    if (value == NULL)
+        return 99;
+
+    memcpy(value + length, number, (size_t)written + 1);
+    node->value = value;
+    return 0;
+}
+
+// +-----------------------------------------------------------------------------+
+// | @brief Presunie potomkov jedneho zoznamu do spolocneho uzla a uvolni zoznam
+// | potomkovia ostavaju v rovnakom poradi, do target sa prida aj velkost zoznamu
+// +-----------------------------------------------------------------------------+
+static int merge_list(Node *target, Node *list) {
+    for (size_t i = 0; i < list->count; i++)
+        node_add(target, list->children[i]);
+
+    int result = append_list_size(target, list->count);
+    list->count = 0;
+    node_free(list);
+    return result;
+}
+
+// +----------------------------------------------------------------------------------------+
+// | @brief Spracuje nula alebo viac zoznamov parametrov za menom funkcie (PARAMLISTS)
+// | vsetky parametre su v jednom uzle NODE_PARAMS, rozdelenie na zoznamy je v jeho value
+// +----------------------------------------------------------------------------------------+
+int parse_param_lists(Parser *parser, Node **out) {
+    *out = NULL;
+    Node *params = node_new(NODE_PARAMS, "");
+
+    while (match(parser, T_LEFT_BRACKET)) {
+        Node *list = NULL;
+
+        if (parse_params(parser, &list) != 0 || expect(parser, T_RIGHT_BRACKET) != 0) {
+            node_free(list);
+            node_free(params);
+            return 2;
+        }
+
+        if (merge_list(params, list) != 0) {
+            node_free(params);
+            return 99;
+        }
+    }
+
+    *out = params;
+    return 0;
+}
+
 // +-----------------------------------------------------------------+
 // | @brief Spracuje argumenty volania funkcie a vrati jeho AST uzol
 // +-----------------------------------------------------------------+
@@ -255,18 +320,29 @@ int parse_args(Parser *parser, Node **out) {
 // +------------------------------------------------------------------------------------+
 // | @brief Dokonci parsovanie volania funkcie po tom co bol nacitany jej identifikator
 // | call = uz vytvoreny uzol NODE_FUNCALL s menom funkcie (funkcia ho prebera)
+// | dalsie zoznamy argumentov (PARAMLISTS) musia nasledovat na tom istom riadku, napr. add(1)(2)
 // +------------------------------------------------------------------------------------+
 int parse_funcall_after_identifier(Parser *parser, Node *call, Node **out) {
     *out = NULL;
-    Node *args = NULL;
-
-    if (expect(parser, T_LEFT_BRACKET) != 0 || parse_args(parser, &args) != 0 || expect(parser, T_RIGHT_BRACKET) != 0) {
-        node_free(args);
-        node_free(call);
-        return 2;
-    }
-
+    Node *args = node_new(NODE_ARGS, "");
     node_add(call, args);
+
+    do {
+        Node *list = NULL;
+
+        if (expect(parser, T_LEFT_BRACKET) != 0 || parse_args(parser, &list) != 0 ||
+            expect(parser, T_RIGHT_BRACKET) != 0) {
+            node_free(list);
+            node_free(call);
+            return 2;
+        }
+
+        if (merge_list(args, list) != 0) {
+            node_free(call);
+            return 99;
+        }
+    } while (check(parser, T_LEFT_BRACKET) && !parser->scanner->token.newline_before);
+
     *out = call;
     return 0;
 }
@@ -605,9 +681,8 @@ int parse_fundef(Parser *parser, Node **out) {
     Node *type = NULL;
     Node *body = NULL;
 
-    if (expect(parser, T_IDENTIFICATOR) != 0 || expect(parser, T_LEFT_BRACKET) != 0 ||
-        parse_params(parser, &params) != 0 || expect(parser, T_RIGHT_BRACKET) != 0 || expect(parser, T_COLON) != 0 ||
-        parse_type(parser, &type) != 0 || expect(parser, T_EQUAL) != 0) {
+    if (expect(parser, T_IDENTIFICATOR) != 0 || parse_param_lists(parser, &params) != 0 ||
+        expect(parser, T_COLON) != 0 || parse_type(parser, &type) != 0 || expect(parser, T_EQUAL) != 0) {
         node_free(params);
         node_free(type);
         node_free(fn);

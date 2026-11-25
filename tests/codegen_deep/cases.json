@@ -404,5 +404,33 @@
     "stdin": "",
     "stdout": "0|0\n",
     "exit": 0
+  },
+  {
+    "name": "paramlists_spec_example",
+    "source": "programs/paramlists_spec_example.scala",
+    "stdin": "",
+    "stdout": "86",
+    "exit": 0
+  },
+  {
+    "name": "paramlists_expressions",
+    "source": "programs/paramlists_expressions.scala",
+    "stdin": "",
+    "stdout": "30|n=10|15.00|n=12|10|13\n",
+    "exit": 0
+  },
+  {
+    "name": "paramlists_body_reevaluated",
+    "source": "programs/paramlists_reevaluation.scala",
+    "stdin": "5\n9\n",
+    "stdout": "5,9,22\n",
+    "exit": 0
+  },
+  {
+    "name": "paramlists_shadowing_and_unit",
+    "source": "programs/paramlists_shadowing.scala",
+    "stdin": "",
+    "stdout": "1S7\n",
+    "exit": 0
   }
 ]

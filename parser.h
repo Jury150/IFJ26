@@ -28,6 +28,7 @@ int parse_program(Parser *parser);
 int parse_prolog(Parser *parser);
 int parse_type(Parser *parser, Node **out);
 int parse_params(Parser *parser, Node **out);
+int parse_param_lists(Parser *parser, Node **out);
 int parse_args(Parser *parser, Node **out);
 int parse_funcall(Parser *parser, Node **out);
 int parse_funcall_after_identifier(Parser *parser, Node *call, Node **out);

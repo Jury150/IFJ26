@@ -12,7 +12,7 @@ typedef enum {
     NODE_PROGRAM,     /* [FUNDEF | MAIN ...]                          */
     NODE_FUNDEF,      /* value = meno, [PARAMS, TYPE, telo]           */
     NODE_MAIN,        /* value = meno, [TYPE, BLOCK]                  */
-    NODE_PARAMS,      /* [PARAM ...]                                  */
+    NODE_PARAMS,      /* value = tvar zoznamov ("1,1"), [PARAM ...]   */
     NODE_PARAM,       /* value = meno, [TYPE]                         */
     NODE_TYPE,        /* value = "Int" | "Double" | "String" | "Unit" | NULL (neuvedeny) */
     NODE_BLOCK,       /* [prikazy ...]                                */
@@ -23,7 +23,7 @@ typedef enum {
     NODE_WHILE,       /* [podmienka, BLOCK]                           */
     NODE_RETURN,      /* [vyraz] alebo bez potomkov                   */
     NODE_FUNCALL,     /* value = meno, [ARGS]                         */
-    NODE_ARGS,        /* [IDENTIFIER | INT | DOUBLE | STRING ...]     */
+    NODE_ARGS,        /* value = tvar zoznamov / NULL, [vyraz ...]    */
     NODE_IDENTIFIER,  /* value = meno                                 */
     NODE_INT,         /* value = lexema                               */
     NODE_DOUBLE,      /* value = lexema                               */

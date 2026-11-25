@@ -884,12 +884,54 @@ static void semantic_coerce(Node **slot, DataType expected) {
     *slot = conversion;
 }
 
+//PARAMLISTS -> porovna tvar zoznamov argumentov volania s tvarom zoznamov parametrov funkcie
+//tvar je retazec s poctom prvkov v kazdom zozname, napr. "1,1,1" alebo "" (bez zoznamu)
+//args->value == NULL -> volanie vytvorene prekladacom (napr. valmem), tvar sa nekontroluje
+//vstavane funkcie a funkcie bez ulozeneho tvaru maju jeden zoznam s 'param_count' prvkami
+//true -> pocet zoznamov aj pocet argumentov v kazdom z nich sedi
+static bool semantic_call_shape_matches(const Symbol *function, const Node *args) {
+    if (args->value == NULL) {
+        return true;
+    }
+
+    const Node *definition = function->data.function.definition;
+
+    if (definition != NULL && definition->type == NODE_FUNDEF && definition->count == 3 &&
+        definition->children[0] != NULL && definition->children[0]->value != NULL) {
+        return strcmp(definition->children[0]->value, args->value) == 0;
+    }
+
+    char expected[32];
+    snprintf(expected, sizeof expected, "%zu", function->data.function.param_count);
+
+    return strcmp(expected, args->value) == 0;
+}
+
+//PARAMLISTS -> identifikator oznacujuci funkciu sa prepise na volanie bez zoznamu argumentov
+//uzol sa zmeni priamo v AST na NODE_FUNCALL s prazdnym NODE_ARGS -> generator ho spracuje ako bezne volanie
+//kazde pouzitie mena vyhodnoti telo funkcie znovu
+//0 -> uspech
+//5 -> funkcia ma aspon jeden zoznam parametrov (napr. 'foo' pri 'def foo(): Int')
+//99 -> interna chyba
+static int semantic_parameterless_call(const ScopeStack *stack, Node *node, DataType *type_out) {
+    if (node->count != 0) {
+        return 99;
+    }
+
+    node->type = NODE_FUNCALL;
+    node->var_id = 0;
+    node_add(node, node_new(NODE_ARGS, ""));
+
+    return semantic_call_type(stack, node, type_out);
+}
+
 //Druhy priechod
 //Urcovanie typu z AST
 //Najprv tu su iba literaly a identifikatory
 //Potom sa doplni dalsie
 //pri miesani Int a Double v binarnej operacii obali Int operand konverziou
 //identifikator prevezme 'var_id' najblizsej deklaracie
+//identifikator oznacujuci funkciu sa prepise na volanie bez zoznamu argumentov (PARAMLISTS)
 //0 -> uspesne urceny typ
 //3 -> pouzita premenna existuje
 //6 -> meno neoznacuje premennu alebo jej typ nie je urceny
@@ -1001,6 +1043,13 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
         return 0;
 
     case NODE_IDENTIFIER: {
+        //PARAMLISTS -> meno funkcie bez zatvoriek je volanie funkcie bez zoznamu parametrov
+        Symbol *symbol = scope_find(stack, node->value);
+
+        if (symbol != NULL && symbol->kind == SYMBOL_FUNCTION) {
+            return semantic_parameterless_call(stack, node, type_out);
+        }
+
         int result = semantic_get_variable_type(stack, node->value, type_out);
 
         //po uspechu symbol existuje -> prevezmem cislo najblizsej deklaracie
@@ -1117,6 +1166,7 @@ int semantic_infer_function(Symbol *function) {
 //kontrola volania funkcie z AST
 //najde volanu funkciu v hash tabulke
 //zisti typy argumentov + ulozi ich do docasneho pola
+//overi tvar zoznamov argumentov (PARAMLISTS)
 //zavola 'semantic_check_call'
 //uvolni docasne pole
 //Int argument pre Double parameter obali konverziou
@@ -1215,6 +1265,12 @@ int semantic_call_type(const ScopeStack *stack, Node *node, DataType *type_out) 
             free(types);
             return result;
         }
+    }
+
+    //PARAMLISTS -> zly pocet zoznamov alebo zle rozdelenie argumentov
+    if (!semantic_call_shape_matches(function, args)) {
+        free(types);
+        return 5;
     }
 
     int result = semantic_check_call(stack, node->value, types, args->count);
