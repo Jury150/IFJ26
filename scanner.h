@@ -97,7 +97,13 @@ typedef enum {
     T_DOT,
     T_INTERNAL_ERROR,
     T_INTERP_STRING,     // s"..." -> surovy obsah bez spracovania escape sekvencii a '$'
-    T_INTERP_LONG_STRING // s"""...""" -> surovy obsah
+    T_INTERP_LONG_STRING, // s"""...""" -> surovy obsah
+    T_NOT,                // ! (BOOLTHEN)
+    T_AND,                // && (BOOLTHEN)
+    T_OR,                 // || (BOOLTHEN)
+    KW_TRUE,
+    KW_FALSE,
+    KW_BOOLEAN
 } Token;
 
 enum State {
@@ -129,6 +135,8 @@ enum State {
     S_RIGHT_BEAK,
     S_LEFT_BEAK,
     S_NOT,
+    S_AMPERSAND,
+    S_PIPE,
     S_EQUAL,
     S_MINUS,
 };

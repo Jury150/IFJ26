@@ -21,10 +21,10 @@
 // | ✓ STATEMENT       :: VAR | VAL | FUNCALL | KW_RETURN | IF | WHILE | ASSIGN | EXPR
 // | ✓ FUNCALL         :: T_IDENTIFICATOR, ARG_LIST, {ARG_LIST}
 // | ✓ ARG_LIST        :: T_LEFT_BRACKET, ARGS, T_RIGHT_BRACKET
-// | ✓ TYPE		       :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE
+// | ✓ TYPE		       :: KW_STRING | KW_UNIT | KW_INT | KW_DOUBLE | KW_BOOLEAN
 // | ✓ PARAMS		   :: eps | (T_IDENTIFICATOR, T_COLON, TYPE), {NEXT_PARAMS}
 // | ✓ ARGS		       :: eps | (T_IDENTIFICATOR, {NEXT_ARGS})
-// | ✓ IF		       :: KW_IF, EXPR, KW_THEN, T_EOL, BLOCK, KW_ELSE, T_EOL, BLOCK
+// | ✓ IF		       :: KW_IF, EXPR, KW_THEN, T_EOL, BLOCK, {KW_ELSE, ((T_EOL, BLOCK) | IF)}   (else zarovnane s if)
 // | ✓ WHILE		   :: KW_WHILE, EXPR, KW_DO, T_EOL, BLOCK
 // | ✓ ASSIGN	       :: T_IDENTIFICATOR, T_EQUAL, EXPR | FUNCALL
 // | ✓ VAR		       :: KW_VAR, T_IDENTIFICATOR, {T_COLON, TYPE}, T_EQUAL, (EXPR | FUNCALL)
@@ -100,6 +100,8 @@ static const char *type_name(Token token) {
         return "Int";
     case KW_DOUBLE:
         return "Double";
+    case KW_BOOLEAN:
+        return "Boolean";
     default:
         return NULL;
     }
@@ -136,12 +138,13 @@ int parse_type(Parser *parser, Node **out) {
     case KW_UNIT:
     case KW_INT:
     case KW_DOUBLE:
+    case KW_BOOLEAN:
         *out = node_new(NODE_TYPE, type_name(parser->current_token));
         consume(parser);
         return 0;
 
     default:
-        return syntax_error(parser, "typ String, Unit, Int, alebo Double");
+        return syntax_error(parser, "typ String, Unit, Int, Double alebo Boolean");
     }
 }
 
@@ -480,16 +483,40 @@ int parse_if(Parser *parser, Node **out) {
     Node *cond = NULL;
     Node *then_block = NULL;
     Node *else_block = NULL;
+    size_t if_indent = parser->scanner->token.indent; // odsadenie riadku s if, else musi byt zarovnane s nim
 
     if (expect(parser, KW_IF) != 0 || parse_expression(parser, &cond) != 0 || expect(parser, KW_THEN) != 0 ||
-        expect(parser, T_EOL) != 0 || parse_block(parser, &then_block) != 0 || expect(parser, KW_ELSE) != 0 ||
-        expect(parser, T_EOL) != 0) {
+        expect(parser, T_EOL) != 0 || parse_block(parser, &then_block) != 0) {
         node_free(cond);
         node_free(then_block);
         return 2;
     }
 
-    int result = parse_block(parser, &else_block);
+    int result = 0;
+    bool has_else = check(parser, KW_ELSE) && parser->scanner->token.starts_line &&
+                    parser->scanner->token.indent == if_indent;
+
+    if (!has_else) {
+        // BOOLTHEN -> chybajuce else sa sprava ako vetva s ()
+        else_block = node_new(NODE_BLOCK, NULL);
+        node_add(else_block, node_new(NODE_UNIT, NULL));
+    } else {
+        consume(parser);
+
+        if (check(parser, KW_IF)) { // BOOLTHEN -> else if
+            Node *nested = NULL;
+            result = parse_if(parser, &nested);
+            if (result == 0) {
+                else_block = node_new(NODE_BLOCK, NULL);
+                node_add(else_block, nested);
+            }
+        } else if (expect(parser, T_EOL) != 0) {
+            result = 2;
+        } else {
+            result = parse_block(parser, &else_block);
+        }
+    }
+
     if (result != 0) {
         node_free(cond);
         node_free(then_block);

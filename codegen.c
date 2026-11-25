@@ -275,9 +275,45 @@ static int generate_to_str(const Node *call) {
     case TYPE_UNIT:
         break;
 
+    case TYPE_BOOL: { // BOOLTHEN -> "true" / "false", instrukcia na prevod neexistuje
+        unsigned label = ++temporary_id;
+        fputs("PUSHS bool@true\n", stdout);
+        printf("JUMPIFEQS $tostr_true_%u\n", label);
+        fputs("PUSHS string@false\n", stdout);
+        printf("JUMP $tostr_end_%u\n", label);
+        printf("LABEL $tostr_true_%u\n", label);
+        fputs("PUSHS string@true\n", stdout);
+        printf("LABEL $tostr_end_%u\n", label);
+        break;
+    }
+
     default:
         return 99;
     }
+
+    return ferror(stdout) ? 99 : 0;
+}
+
+// BOOLTHEN -> zkratove vyhodnotenie && a ||
+// ak lavy operand rozhodne vysledok (false pri &&, true pri ||), pravy sa nevyhodnoti
+static int generate_logical(const Node *expression) {
+    bool is_and = strcmp(expression->value, "&&") == 0;
+    const char *short_value = is_and ? "bool@false" : "bool@true";
+    unsigned label = ++temporary_id;
+
+    if (generate_expression(expression->children[0]) != 0)
+        return 99;
+
+    printf("PUSHS %s\n", short_value);
+    printf("JUMPIFEQS $logic_short_%u\n", label);
+
+    if (generate_expression(expression->children[1]) != 0)
+        return 99;
+
+    printf("JUMP $logic_end_%u\n", label);
+    printf("LABEL $logic_short_%u\n", label);
+    printf("PUSHS %s\n", short_value);
+    printf("LABEL $logic_end_%u\n", label);
 
     return ferror(stdout) ? 99 : 0;
 }
@@ -302,6 +338,14 @@ static int generate_expression(const Node *expression) {
         return generate_push_string(expression->value ? expression->value : "");
     case NODE_UNIT:
         fputs("PUSHS string@()\n", stdout);
+        return 0;
+    case NODE_BOOL: // BOOLTHEN
+        printf("PUSHS bool@%s\n", expression->value);
+        return 0;
+    case NODE_NOT: // BOOLTHEN
+        if (expression->count != 1 || generate_expression(expression->children[0]) != 0)
+            return 99;
+        fputs("NOTS\n", stdout);
         return 0;
     case NODE_IDENTIFIER:
         printf("PUSHS LF@v%u\n", expression->var_id);
@@ -346,6 +390,8 @@ static int generate_expression(const Node *expression) {
             target_type = "int";
         } else if (expression->value != NULL && strcmp(expression->value, "readDouble") == 0) {
             target_type = "float";
+        } else if (expression->value != NULL && strcmp(expression->value, "readBoolean") == 0) {
+            target_type = "bool"; // BOOLTHEN
         }
 
         if (target_type == NULL) {
@@ -368,6 +414,8 @@ static int generate_expression(const Node *expression) {
             fputs("MOVE LF@tmp1 int@0\n", stdout);
         } else if (strcmp(target_type, "float") == 0) {
             fputs("MOVE LF@tmp1 float@0x0p+0\n", stdout);
+        } else if (strcmp(target_type, "bool") == 0) {
+            fputs("MOVE LF@tmp1 bool@false\n", stdout);
         } else {
             fputs("MOVE LF@tmp1 string@\n", stdout);
         }
@@ -419,6 +467,8 @@ static int generate_expression(const Node *expression) {
     case NODE_BINOP: {
         if (expression->count != 2 || expression->value == NULL)
             return 99;
+        if (strcmp(expression->value, "&&") == 0 || strcmp(expression->value, "||") == 0)
+            return generate_logical(expression);
         if (generate_expression(expression->children[0]) != 0 || generate_expression(expression->children[1]) != 0)
             return 99;
 
@@ -626,7 +676,9 @@ static int generate_statement(const Node *statement) {
     case NODE_IDENTIFIER:
     case NODE_BINOP:
     case NODE_UNARY_MINUS:
-    case NODE_INT2FLOAT: {
+    case NODE_INT2FLOAT:
+    case NODE_BOOL:
+    case NODE_NOT: {
 
         int result = generate_expression(statement);
 
@@ -649,7 +701,8 @@ static int generate_statement(const Node *statement) {
     }
 
     if (strcmp(statement->value, "readLine") == 0 || strcmp(statement->value, "readInt") == 0 ||
-        strcmp(statement->value, "readDouble") == 0 || strcmp(statement->value, "ord") == 0 ||
+        strcmp(statement->value, "readDouble") == 0 || strcmp(statement->value, "readBoolean") == 0 ||
+        strcmp(statement->value, "ord") == 0 ||
         strcmp(statement->value, "chr") == 0 || strcmp(statement->value, "strLength") == 0 ||
         strcmp(statement->value, "toInt") == 0) {
         if (generate_expression(statement) != 0)

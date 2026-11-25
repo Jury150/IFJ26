@@ -474,5 +474,47 @@
     "stdin": "",
     "stdout": "a\"|2|q\"\"\n",
     "exit": 0
+  },
+  {
+    "name": "bool_operators",
+    "source": "programs/bool_operators.scala",
+    "stdin": "",
+    "stdout": "true|false|false|true|true|false|true|true|false|true|true|true\n",
+    "exit": 0
+  },
+  {
+    "name": "bool_short_circuit",
+    "source": "programs/bool_short_circuit.scala",
+    "stdin": "",
+    "stdout": "CDEGIJ|false,true,false,true,false,true,true|WWW|3\n",
+    "exit": 0
+  },
+  {
+    "name": "bool_values",
+    "source": "programs/bool_values.scala",
+    "stdin": "",
+    "stdout": "true|false|no|true|true|false/true/true|truefalse|4\n",
+    "exit": 0
+  },
+  {
+    "name": "bool_if_else",
+    "source": "programs/bool_if_else.scala",
+    "stdin": "",
+    "stdout": "negative,zero,positive|big,medium,small,none|,only-then,outer-else,3\n",
+    "exit": 0
+  },
+  {
+    "name": "bool_read_values_and_eof",
+    "source": "programs/bool_read.scala",
+    "stdin": "true\nfalse\nabc\n",
+    "stdout": "true,false,false,false\n",
+    "exit": 0
+  },
+  {
+    "name": "bool_read_reversed",
+    "source": "programs/bool_read.scala",
+    "stdin": "false\ntrue\n",
+    "stdout": "false,true,false,false\n",
+    "exit": 0
   }
 ]

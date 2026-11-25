@@ -31,7 +31,9 @@ typedef enum {
     NODE_BINOP,       /* value = operator, [lavy, pravy]              */
     NODE_UNARY_MINUS, /* [vyraz]                                      */
     NODE_UNIT,        /* literal ()                                   */
-    NODE_INT2FLOAT    /* [vyraz] implicitna konverzia Int -> Double, vklada semantika */
+    NODE_INT2FLOAT,   /* [vyraz] implicitna konverzia Int -> Double, vklada semantika */
+    NODE_BOOL,        /* value = "true" | "false" (BOOLTHEN)          */
+    NODE_NOT          /* [vyraz] unarna negacia ! (BOOLTHEN)          */
 } NodeType;
 
 typedef struct Node Node;

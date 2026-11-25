@@ -12,7 +12,8 @@
 const Table keywords[] = {{"def", KW_DEF},       {"do", KW_DO},         {"Double", KW_DOUBLE}, {"else", KW_ELSE},
                           {"if", KW_IF},         {"import", KW_IMPORT}, {"Int", KW_INT},       {"return", KW_RETURN},
                           {"String", KW_STRING}, {"then", KW_THEN},     {"Unit", KW_UNIT},     {"val", KW_VAL},
-                          {"var", KW_VAR},       {"while", KW_WHILE}};
+                          {"var", KW_VAR},       {"while", KW_WHILE},   {"true", KW_TRUE},     {"false", KW_FALSE},
+                          {"Boolean", KW_BOOLEAN}};
 
 /**
  * Hladanie klucovych slov, pouzitych v kode
@@ -130,6 +131,18 @@ char *token_to_text(Token token) {
         return "T_INTERP_STRING";
     case T_INTERP_LONG_STRING:
         return "T_INTERP_LONG_STRING";
+    case T_NOT:
+        return "!";
+    case T_AND:
+        return "&&";
+    case T_OR:
+        return "||";
+    case KW_TRUE:
+        return "true";
+    case KW_FALSE:
+        return "false";
+    case KW_BOOLEAN:
+        return "Boolean";
     default:
         return "unknown";
     }
@@ -474,6 +487,10 @@ int get_token(Scanner *scanner, String *s) {
                 break;
             } else if (a == '!') {
                 state = S_NOT;
+            } else if (a == '&') {
+                state = S_AMPERSAND;
+            } else if (a == '|') {
+                state = S_PIPE;
             } else if ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || a == '_') {
                 if (strAddChar(s, a) != 0) {
                     return T_INTERNAL_ERROR;
@@ -796,6 +813,20 @@ int get_token(Scanner *scanner, String *s) {
             if (a != EOF) {
                 scanner_unread(scanner, a);
             }
+            return T_NOT; // BOOLTHEN -> unarna negacia
+
+        case S_AMPERSAND: // BOOLTHEN -> povolene je iba &&
+            if (a == '&') {
+                return T_AND;
+            }
+            scanner->error_type = E_INVALID_CHARACTER;
+            return T_ERROR;
+
+        case S_PIPE: // BOOLTHEN -> povolene je iba ||
+            if (a == '|') {
+                return T_OR;
+            }
+            scanner->error_type = E_INVALID_CHARACTER;
             return T_ERROR;
 
         case STRING_START:

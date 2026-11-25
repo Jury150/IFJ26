@@ -51,6 +51,8 @@ int semantic_check_return(const Symbol *function, DataType value_type);
 
 int semantic_check_main(const Symbol *function);
 
+int semantic_logical_type(Token op, DataType left, DataType right, DataType *type_out);
+
 int semantic_init(SemanticContext *context);
 
 void semantic_free(SemanticContext *context);

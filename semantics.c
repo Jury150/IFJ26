@@ -31,6 +31,11 @@ DataType semantic_type_from_token(Token token) {
     case KW_UNIT:
         return TYPE_UNIT;
 
+    case KW_BOOLEAN:
+    case KW_TRUE:
+    case KW_FALSE:
+        return TYPE_BOOL;
+
     default:
         return TYPE_UNKNOWN;
     }
@@ -39,7 +44,8 @@ DataType semantic_type_from_token(Token token) {
 //expected -> typ ktory ocakavame
 //actual -> typ ktory mame
 bool semantic_type_compatible(DataType expected, DataType actual) {
-    if (expected == TYPE_UNKNOWN || actual == TYPE_UNKNOWN || expected == TYPE_BOOL || actual == TYPE_BOOL) {
+    //BOOLTHEN -> Boolean je plnohodnotny typ (Bool je kompatibilny iba s Bool)
+    if (expected == TYPE_UNKNOWN || actual == TYPE_UNKNOWN) {
         return false;
     }
 
@@ -168,10 +174,6 @@ int semantic_declare_function(ScopeStack *stack, const char *name, DataType retu
         return 99;
     }
 
-    if (return_type == TYPE_BOOL) {
-        return 6;
-    }
-
     SymtableResult result = scope_insert(stack, name, SYMBOL_FUNCTION);
 
     if (result == SYMTABLE_EXISTS) {
@@ -206,7 +208,7 @@ int semantic_add_parameter(Symbol *function, DataType type) {
         return 99;
     }
 
-    if (type == TYPE_UNKNOWN || type == TYPE_BOOL) {
+    if (type == TYPE_UNKNOWN) {
         return 6;
     }
 
@@ -271,7 +273,8 @@ int semantic_check_call(const ScopeStack *stack, const char *name, const DataTyp
 
         DataType type = arg_types[0];
 
-        if (type != TYPE_INT && type != TYPE_DOUBLE && type != TYPE_STRING && type != TYPE_UNIT) {
+        if (type != TYPE_INT && type != TYPE_DOUBLE && type != TYPE_STRING && type != TYPE_UNIT &&
+            type != TYPE_BOOL) {
             return 5;
         }
 
@@ -309,7 +312,7 @@ int semantic_check_return(const Symbol *function, DataType value_type) {
         return 6;
     }
 
-    if (value_type == TYPE_UNKNOWN || value_type == TYPE_BOOL) {
+    if (value_type == TYPE_UNKNOWN) {
         return 6;
     }
 
@@ -425,7 +428,8 @@ int semantic_comparison_type(Token op, DataType left, DataType right, DataType *
         return 99;
     }
 
-    if (left == TYPE_UNKNOWN || right == TYPE_UNKNOWN || left == TYPE_BOOL || right == TYPE_BOOL) {
+    //BOOLTHEN -> Bool sa da porovnat iba operatormi == a != (vetva 'equality' nizsie)
+    if (left == TYPE_UNKNOWN || right == TYPE_UNKNOWN) {
         return 6;
     }
 
@@ -512,6 +516,32 @@ int semantic_arithmetic_type(Token op, DataType left, DataType right, DataType *
 //ako podmienka 'if' / 'while'
 int semantic_check_condition(DataType type) { return type == TYPE_BOOL ? 0 : 6; }
 
+//BOOLTHEN -> kontrola logickych operatorov
+//'!' -> jeden operand Boolean (right sa nepouziva)
+//'&&, ||' -> oba operandy Boolean
+//0 -> vysledok je Boolean
+//6 -> operand nie je Boolean
+//99 -> interna chyba / nespravny operator
+int semantic_logical_type(Token op, DataType left, DataType right, DataType *type_out) {
+    if (type_out == NULL) {
+        return 99;
+    }
+
+    *type_out = TYPE_UNKNOWN;
+
+    if (op != T_NOT && op != T_AND && op != T_OR) {
+        return 99;
+    }
+
+    if (left != TYPE_BOOL || (op != T_NOT && right != TYPE_BOOL)) {
+        return 6;
+    }
+
+    *type_out = TYPE_BOOL;
+
+    return 0;
+}
+
 //pridanie pomenovannych parametrov do tela funkcie
 //pouzitie existujucej kontroly deklaracie
 //0 -> parameter ulozeny
@@ -535,6 +565,7 @@ int semantic_register_builtins(ScopeStack *stack) {
     } builtins[] = {{"readLine", TYPE_STRING, {TYPE_UNKNOWN}, 0},
                     {"readInt", TYPE_INT, {TYPE_UNKNOWN}, 0},
                     {"readDouble", TYPE_DOUBLE, {TYPE_UNKNOWN}, 0},
+                    {"readBoolean", TYPE_BOOL, {TYPE_UNKNOWN}, 0}, //BOOLTHEN
 
                     {"toInt", TYPE_INT, {TYPE_DOUBLE}, 1},
                     {"strLength", TYPE_INT, {TYPE_STRING}, 1},
@@ -650,7 +681,7 @@ int semantic_check_body_result(Symbol *function, DataType result_type) {
         return 99;
     }
 
-    if (result_type == TYPE_UNKNOWN || result_type == TYPE_BOOL) {
+    if (result_type == TYPE_UNKNOWN) {
         return 6;
     }
 
@@ -694,6 +725,8 @@ int semantic_read_type(const Node *node, DataType *type_out) {
         *type_out = TYPE_STRING;
     } else if (strcmp(node->value, "Unit") == 0) {
         *type_out = TYPE_UNIT;
+    } else if (strcmp(node->value, "Boolean") == 0) {
+        *type_out = TYPE_BOOL;
     } else {
         return 99;
     }
@@ -826,7 +859,8 @@ static int semantic_operator_token(const char *text, Token *token_out) {
                      {"*", T_MULTIPLY},      {"/", T_DIVIDE},
                      {"<", T_LEFT_BEAK},     {"<=", T_LEFT_BEAK_EQUAL},
                      {">", T_RIGHT_BEAK},    {">=", T_RIGHT_BEAK_EQUAL},
-                     {"==", T_DOUBLE_EQUAL}, {"!=", T_NOT_EQUAL}};
+                     {"==", T_DOUBLE_EQUAL}, {"!=", T_NOT_EQUAL},
+                     {"&&", T_AND},          {"||", T_OR}};
 
     size_t count = sizeof operators / sizeof operators[0];
 
@@ -856,6 +890,8 @@ static bool semantic_is_expression_node(const Node *node) {
     case NODE_BINOP:
     case NODE_FUNCALL:
     case NODE_INT2FLOAT:
+    case NODE_BOOL:
+    case NODE_NOT:
         return true;
 
     default:
@@ -1002,6 +1038,8 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
 
         if (op == T_PLUS || op == T_MINUS || op == T_MULTIPLY || op == T_DIVIDE) {
             result = semantic_arithmetic_type(op, left_type, right_type, type_out);
+        } else if (op == T_AND || op == T_OR) {
+            result = semantic_logical_type(op, left_type, right_type, type_out);
         } else {
             result = semantic_comparison_type(op, left_type, right_type, type_out);
         }
@@ -1013,6 +1051,22 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
         }
 
         return result;
+    }
+
+    //BOOLTHEN -> negacia '!'
+    if (node->type == NODE_NOT) {
+        if (node->count != 1 || node->children == NULL) {
+            return 99;
+        }
+
+        DataType operand_type;
+        int result = semantic_expression_type(stack, node->children[0], &operand_type);
+
+        if (result != 0) {
+            return result;
+        }
+
+        return semantic_logical_type(T_NOT, operand_type, TYPE_UNKNOWN, type_out);
     }
 
     //pridanie kontroly pre NODE_UNIT
@@ -1036,6 +1090,10 @@ static int semantic_expression_type_impl(const ScopeStack *stack, Node *node, Da
 
     case NODE_DOUBLE:
         *type_out = TYPE_DOUBLE;
+        return 0;
+
+    case NODE_BOOL: //BOOLTHEN -> literal true / false
+        *type_out = TYPE_BOOL;
         return 0;
 
     case NODE_STRING:
@@ -1486,7 +1544,9 @@ int semantic_statement(SemanticContext *context, Node *node, SemanticFlow *flow_
     case NODE_IDENTIFIER:
     case NODE_UNARY_MINUS:
     case NODE_BINOP:
-    case NODE_FUNCALL: {
+    case NODE_FUNCALL:
+    case NODE_BOOL:
+    case NODE_NOT: {
         DataType type;
         result = semantic_value_type(&context->scopes, node, &type);
 
@@ -1494,7 +1554,7 @@ int semantic_statement(SemanticContext *context, Node *node, SemanticFlow *flow_
             return result;
         }
 
-        if (type == TYPE_BOOL || type == TYPE_UNKNOWN) {
+        if (type == TYPE_UNKNOWN) {
             return 6;
         }
 

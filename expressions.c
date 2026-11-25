@@ -14,6 +14,7 @@
 
 enum {
     UNARY_MINUS,
+    NOT, // ! (BOOLTHEN)
     MULTIPLY,
     DIVIDE,
     PLUS,
@@ -24,6 +25,8 @@ enum {
     GREATER_EQUAL,
     EQUAL,
     NOT_EQUAL,
+    AND, // && (BOOLTHEN)
+    OR,  // || (BOOLTHEN)
     LEFT_PAREN,
     RIGHT_PAREN,
     END,
@@ -37,22 +40,26 @@ typedef enum {
     F  // ERROR
 } PrecedenceAction;
 
-static const PrecedenceAction precedence_table[SIZE][SIZE] = {/*          u- *  /  +  -  <  <= >  >= == != (  )  $  i */
-                                                              /* "u-" */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "*"  */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "/"  */ {S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "+"  */ {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "-"  */ {S, S, S, R, R, R, R, R, R, R, R, S, R, R, S},
-                                                              /* "<"  */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* "<=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* ">"  */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* ">=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* "==" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* "!=" */ {S, S, S, S, S, F, F, F, F, F, F, S, R, R, S},
-                                                              /* "("  */ {S, S, S, S, S, F, S, S, S, S, S, S, E, F, S},
-                                                              /* ")"  */ {F, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
-                                                              /* "$"  */ {S, S, S, S, S, S, S, S, S, S, S, S, F, F, S},
-                                                              /* "i"  */ {R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}};
+static const PrecedenceAction precedence_table[SIZE][SIZE] = {
+    /*          u- !  *  /  +  -  <  <= >  >= == != && || (  )  $  i  */
+    /* "u-" */ {S, S, R, R, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "!"  */ {S, S, R, R, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "*"  */ {S, S, R, R, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "/"  */ {S, S, R, R, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "+"  */ {S, S, S, S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "-"  */ {S, S, S, S, R, R, R, R, R, R, R, R, R, R, S, R, R, S},
+    /* "<"  */ {S, S, S, S, S, S, F, F, F, F, F, F, R, R, S, R, R, S},
+    /* "<=" */ {S, S, S, S, S, S, F, F, F, F, F, F, R, R, S, R, R, S},
+    /* ">"  */ {S, S, S, S, S, S, F, F, F, F, F, F, R, R, S, R, R, S},
+    /* ">=" */ {S, S, S, S, S, S, F, F, F, F, F, F, R, R, S, R, R, S},
+    /* "==" */ {S, S, S, S, S, S, F, F, F, F, F, F, R, R, S, R, R, S},
+    /* "!=" */ {S, S, S, S, S, S, F, F, F, F, F, F, R, R, S, R, R, S},
+    /* "&&" */ {S, S, S, S, S, S, S, S, S, S, S, S, R, R, S, R, R, S},
+    /* "||" */ {S, S, S, S, S, S, S, S, S, S, S, S, S, R, S, R, R, S},
+    /* "("  */ {S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, E, F, S},
+    /* ")"  */ {F, F, R, R, R, R, R, R, R, R, R, R, R, R, F, R, R, F},
+    /* "$"  */ {S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, F, F, S},
+    /* "i"  */ {R, F, R, R, R, R, R, R, R, R, R, R, R, R, F, R, R, F}};
 
 typedef struct {
     bool is_expression;
@@ -96,6 +103,10 @@ static const char *op_text(int terminal) { // text operatora pre uzol NODE_BINOP
         return "==";
     case NOT_EQUAL:
         return "!=";
+    case AND:
+        return "&&";
+    case OR:
+        return "||";
     default:
         return NULL;
     }
@@ -115,6 +126,10 @@ Node *operand_node(const Parser *parser) { // list AST z aktualneho tokenu (pred
     case T_STRING:
     case T_LONG_STRING:
         type = NODE_STRING;
+        break;
+    case KW_TRUE:
+    case KW_FALSE:
+        type = NODE_BOOL; // value = "true" / "false"
         break;
     default:
         type = NODE_IDENTIFIER;
@@ -204,6 +219,15 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal,
     case T_NOT_EQUAL:
         *terminal = NOT_EQUAL;
         return true;
+    case T_NOT:
+        *terminal = NOT;
+        return true;
+    case T_AND:
+        *terminal = AND;
+        return true;
+    case T_OR:
+        *terminal = OR;
+        return true;
     case T_LEFT_BRACKET:
         *terminal = LEFT_PAREN;
         return true;
@@ -217,6 +241,8 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal,
     case T_LONG_STRING:
     case T_INTERP_STRING:
     case T_INTERP_LONG_STRING:
+    case KW_TRUE:
+    case KW_FALSE:
     case T_IDENTIFICATOR:
         *terminal = OPERAND;
         return true;
@@ -277,12 +303,20 @@ static bool reduce_stack(PrecedenceStack *stack) { // pravidla redukovania
         return stack_push(stack, expression_item(unary));
     }
 
+    // negacia ! E -> E (BOOLTHEN)
+    if (n >= 2 && !items[n - 2].is_expression && items[n - 2].terminal == NOT) {
+        Node *negation = node_new(NODE_NOT, NULL);
+        node_add(negation, items[n - 1].node);
+        stack->length -= 2;
+        return stack_push(stack, expression_item(negation));
+    }
+
     // redukcia dvoch neterminalov na jeden E * E -> E
     if (n >= 3 && items[n - 1].is_expression && !items[n - 2].is_expression && items[n - 3].is_expression &&
         (items[n - 2].terminal == MULTIPLY || items[n - 2].terminal == DIVIDE || items[n - 2].terminal == PLUS ||
          items[n - 2].terminal == MINUS || items[n - 2].terminal == LESS || items[n - 2].terminal == LESS_EQUAL ||
          items[n - 2].terminal == GREATER || items[n - 2].terminal == GREATER_EQUAL || items[n - 2].terminal == EQUAL ||
-         items[n - 2].terminal == NOT_EQUAL)) {
+         items[n - 2].terminal == NOT_EQUAL || items[n - 2].terminal == AND || items[n - 2].terminal == OR)) {
         Node *binop = node_new(NODE_BINOP, op_text(items[n - 2].terminal));
         node_add(binop, items[n - 3].node);
         node_add(binop, items[n - 1].node);
