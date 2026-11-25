@@ -432,5 +432,47 @@
     "stdin": "",
     "stdout": "1S7\n",
     "exit": 0
+  },
+  {
+    "name": "interpolated_spec_example",
+    "source": "programs/interpolated_spec_example.scala",
+    "stdin": "",
+    "stdout": "IFJ27 costs $0\nHe said \"hello\", IFJ.\nSecond line.\n",
+    "exit": 0
+  },
+  {
+    "name": "interpolated_types",
+    "source": "programs/interpolated_types.scala",
+    "stdin": "",
+    "stdout": "i=42|d=1.23|t=abc|u=()|n=-7|w=2.00|m=51.85\n",
+    "exit": 0
+  },
+  {
+    "name": "interpolated_escapes_and_dollars",
+    "source": "programs/interpolated_escapes_and_dollars.scala",
+    "stdin": "",
+    "stdout": "tab\tback\\slash\"quote\"|$|$1||plain|12|x.|a\tb \"\"quoted\"\" 1\n",
+    "exit": 0
+  },
+  {
+    "name": "interpolated_extensions",
+    "source": "programs/interpolated_extensions.scala",
+    "stdin": "",
+    "stdout": "11|4|42|3|}x|in5|3|ab5c|hi n5|eq\n",
+    "exit": 0
+  },
+  {
+    "name": "interpolated_variable_named_s",
+    "source": "programs/interpolated_variable_named_s.scala",
+    "stdin": "",
+    "stdout": "2|2|3\n",
+    "exit": 0
+  },
+  {
+    "name": "interpolated_long_edge_cases",
+    "source": "programs/interpolated_long_edge_cases.scala",
+    "stdin": "",
+    "stdout": "a\"|2|q\"\"\n",
+    "exit": 0
   }
 ]

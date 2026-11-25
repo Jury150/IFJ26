@@ -12,6 +12,9 @@ int lexer_error(Scanner *scanner) {
     case E_INVALID_CHARACTER:
         msg = "Neplatny znak";
         break;
+    case E_INVALID_INTERPOLATION:
+        msg = "Neplatny interpolovany retazec";
+        break;
     default:
         msg = "Neznama chyba lexera";
         break;

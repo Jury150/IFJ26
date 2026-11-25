@@ -126,6 +126,10 @@ char *token_to_text(Token token) {
         return ".";
     case T_INTERNAL_ERROR:
         return "T_INTERNAL_ERROR";
+    case T_INTERP_STRING:
+        return "T_INTERP_STRING";
+    case T_INTERP_LONG_STRING:
+        return "T_INTERP_LONG_STRING";
     default:
         return "unknown";
     }
@@ -206,6 +210,153 @@ static void scanner_end_line(Scanner *scanner) {
     scanner->at_line_start = true;
     scanner->pending_newline = true;
     scanner->pending_space = true;
+}
+
+/**
+ * Nastavi chybu interpolovaneho retazca
+ * @return T_ERROR -> lexikalna chyba 1
+ */
+static int interpolation_error(Scanner *scanner) {
+    scanner->error_type = E_INVALID_INTERPOLATION;
+    return T_ERROR;
+}
+
+/**
+ * Overi, ci znak za '\' tvori povolenu escape sekvenciu (rovnake ako v beznom retazci)
+ */
+static bool is_valid_escape(int a) { return a == 'n' || a == 'r' || a == '"' || a == 't' || a == '\\'; }
+
+/**
+ * INTERPOLATEDS -> nacita vnoreny vyraz ${...} az po uzatvaraciu '}' a skopiruje ho do s
+ * '{' uz je v s, vo vyraze nemoze byt dalsia '{' -> staci najst prvu '}' mimo retazcoveho literalu
+ * @param is_long - true pri s"""...""" (vo vyraze je povoleny novy riadok)
+ * @return 0 -> vyraz nacitany vratane '}'
+ * @return T_ERROR -> neukonceny vyraz alebo retazec vo vyraze
+ * @return T_INTERNAL_ERROR -> chyba alokacie
+ */
+static int scan_interpolated_expression(Scanner *scanner, String *s, bool is_long) {
+    bool in_string = false;
+
+    while (1) {
+        int a = scanner_read(scanner);
+
+        if (a == EOF || (a == '\n' && (in_string || !is_long))) {
+            return interpolation_error(scanner);
+        }
+        if (strAddChar(s, a) != 0) {
+            return T_INTERNAL_ERROR;
+        }
+
+        if (in_string && a == '\\') {
+            a = scanner_read(scanner);
+            if (a == EOF || a == '\n') {
+                return interpolation_error(scanner);
+            }
+            if (strAddChar(s, a) != 0) {
+                return T_INTERNAL_ERROR;
+            }
+        } else if (a == '"') {
+            in_string = !in_string;
+        } else if (!in_string && a == '}') {
+            return 0;
+        }
+    }
+}
+
+/**
+ * INTERPOLATEDS -> nacita interpolovany retazec po s" (uvodzovka uz je nacitana)
+ * Obsah sa uklada surovy, escape sekvencie a '$' spracuje az parser, tu sa iba overia
+ * @param quote_count - pocet po sebe iducich uvodzoviek pri ukoncovani s"""..."""
+ * @return T_INTERP_STRING -> s"..."
+ * @return T_INTERP_LONG_STRING -> s"""..."""
+ * @return T_ERROR -> neukonceny retazec, neplatna escape sekvencia alebo neplatne pouzitie '$'
+ * @return T_INTERNAL_ERROR -> chyba alokacie
+ */
+static int scan_interpolated(Scanner *scanner, String *s) {
+    bool is_long = false;
+    int quote_count = 0;
+    strClear(s);
+
+    int a = scanner_read(scanner);
+    if (a == '"') {
+        a = scanner_read(scanner);
+        if (a != '"') { // s"" -> prazdny retazec
+            if (a != EOF) {
+                scanner_unread(scanner, a);
+            }
+            return T_INTERP_STRING;
+        }
+        is_long = true;
+    } else if (a != EOF) {
+        scanner_unread(scanner, a);
+    }
+
+    while (1) {
+        a = scanner_read(scanner);
+
+        if (a == EOF || (a == '\n' && !is_long)) {
+            return interpolation_error(scanner);
+        }
+
+        if (is_long && a == '"') {
+            quote_count++;
+            if (quote_count == 3) {
+                a = scanner_read(scanner);
+                while (a == '"') { // s"""a"""" -> retazec ukoncuju posledne tri uvodzovky, obsah je a"
+                    if (strAddChar(s, '"') != 0) {
+                        return T_INTERNAL_ERROR;
+                    }
+                    a = scanner_read(scanner);
+                }
+                if (a != EOF) {
+                    scanner_unread(scanner, a);
+                }
+                return T_INTERP_LONG_STRING;
+            }
+            continue;
+        }
+        while (quote_count > 0) { // menej ako tri uvodzovky su sucastou retazca
+            if (strAddChar(s, '"') != 0) {
+                return T_INTERNAL_ERROR;
+            }
+            quote_count--;
+        }
+
+        if (!is_long && a == '"') {
+            return T_INTERP_STRING;
+        }
+
+        if (strAddChar(s, a) != 0) {
+            return T_INTERNAL_ERROR;
+        }
+
+        if (a == '\\') {
+            a = scanner_read(scanner);
+            if (!is_valid_escape(a)) {
+                return interpolation_error(scanner);
+            }
+            if (strAddChar(s, a) != 0) {
+                return T_INTERNAL_ERROR;
+            }
+        } else if (a == '$') {
+            a = scanner_read(scanner);
+            if (a == '{') {
+                if (strAddChar(s, a) != 0) {
+                    return T_INTERNAL_ERROR;
+                }
+                int result = scan_interpolated_expression(scanner, s, is_long);
+                if (result != 0) {
+                    return result;
+                }
+            } else if (a == '$' || (a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || a == '_') {
+                if (strAddChar(s, a) != 0) { // zvysok identifikatora sa skopiruje ako bezne znaky
+                    return T_INTERNAL_ERROR;
+                }
+            } else {
+                return interpolation_error(scanner);
+            }
+        }
+    }
 }
 
 /**
@@ -598,6 +749,10 @@ int get_token(Scanner *scanner, String *s) {
                     return T_INTERNAL_ERROR;
                 }
                 continue;
+            }
+            // INTERPOLATEDS -> s a hned za nim uvodzovka (bez medzery) zacina interpolovany retazec
+            if (a == '"' && strcmp(s->str, "s") == 0) {
+                return scan_interpolated(scanner, s);
             }
             if (a != EOF) {
                 scanner_unread(scanner, a);

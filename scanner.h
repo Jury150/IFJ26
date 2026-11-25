@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef enum { E_LEADING_TAB, E_INVALID_CHARACTER } LexerError;
+typedef enum { E_LEADING_TAB, E_INVALID_CHARACTER, E_INVALID_INTERPOLATION } LexerError;
 
 typedef struct {
     const char *keyword;
@@ -95,7 +95,9 @@ typedef enum {
     T_EOL,
     T_EOF,
     T_DOT,
-    T_INTERNAL_ERROR
+    T_INTERNAL_ERROR,
+    T_INTERP_STRING,     // s"..." -> surovy obsah bez spracovania escape sekvencii a '$'
+    T_INTERP_LONG_STRING // s"""...""" -> surovy obsah
 } Token;
 
 enum State {

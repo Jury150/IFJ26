@@ -4,9 +4,12 @@
  | @authors Tym xplaskj00
  *-------------------------------------------*/
 
+#define _POSIX_C_SOURCE 200809L // fmemopen pre vyrazy v interpolovanych retazcoch (INTERPOLATEDS)
+
 #include "expressions.h"
 #include "errors.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 enum {
@@ -212,6 +215,8 @@ static bool map_input_token(Token token, bool expects_operand, int *terminal,
     case T_DOUBLE:
     case T_STRING:
     case T_LONG_STRING:
+    case T_INTERP_STRING:
+    case T_INTERP_LONG_STRING:
     case T_IDENTIFICATOR:
         *terminal = OPERAND;
         return true;
@@ -350,6 +355,216 @@ static bool parse_value_member(Parser *parser, PrecedenceStack *stack) {
     return true;
 }
 
+// INTERPOLATEDS -> s"$a ${b + 1} c" sa prepise na toStr(a) + " " + toStr(b + 1) + " c"
+// semantika aj generator potom spracuju uz iba bezne spajanie retazcov a volanie toStr
+
+static Node *interpolation_append(Node *left, Node *right) { // spoji casti operatorom +
+    if (left == NULL) {
+        return right;
+    }
+    Node *binop = node_new(NODE_BINOP, "+");
+    node_add(binop, left);
+    node_add(binop, right);
+    return binop;
+}
+
+static Node *interpolation_value(Node *value) { // vlozena hodnota sa prevadza rovnako ako toStr
+    Node *args = node_new(NODE_ARGS, NULL); // NULL -> volanie vytvorene prekladacom (bez kontroly PARAMLISTS)
+    Node *call = node_new(NODE_FUNCALL, "toStr");
+    node_add(args, value);
+    node_add(call, args);
+    return call;
+}
+
+static void interpolation_flush(String *literal, Node **result) { // doplni nazbierany text ako NODE_STRING
+    if (literal->length == 0) {
+        return;
+    }
+    *result = interpolation_append(*result, node_new(NODE_STRING, literal->str));
+    strClear(literal);
+}
+
+static char interpolation_escape(char a) { // escape sekvencie uz overil scanner
+    switch (a) {
+    case 'n':
+        return '\n';
+    case 'r':
+        return '\r';
+    case 't':
+        return '\t';
+    default: // '"' a '\\'
+        return a;
+    }
+}
+
+static bool interpolation_is_blank(const char *text, size_t length) {
+    for (size_t i = 0; i < length; i++) {
+        if (text[i] != ' ' && text[i] != '\t' && text[i] != '\n' && text[i] != '\r') {
+            return false;
+        }
+    }
+    return true;
+}
+
+// najde koniec vyrazu ${...}, preskakuje retazcove literaly (scanner uz overil ze '}' existuje)
+static size_t interpolation_expression_end(const char *raw, size_t start) {
+    bool in_string = false;
+    size_t i = start;
+
+    while (raw[i] != '\0') {
+        if (in_string && raw[i] == '\\' && raw[i + 1] != '\0') {
+            i += 2;
+            continue;
+        }
+        if (raw[i] == '"') {
+            in_string = !in_string;
+        } else if (!in_string && raw[i] == '}') {
+            return i;
+        }
+        i++;
+    }
+    return i;
+}
+
+// sparsuje vyraz zo ${...} vlastnym scannerom a parserom nad pamatou
+// 0 -> uspech, 1 -> lexikalna chyba vo vyraze, 2 -> syntakticka chyba, 99 -> interna chyba
+static int interpolation_parse_expression(Parser *parser, const char *text, size_t length, Node **out) {
+    *out = NULL;
+
+    if (interpolation_is_blank(text, length)) { // ${} alebo ${   }
+        syntax_error(parser, "vyraz v ${}");
+        return 2;
+    }
+
+    // v s"""...""" moze vyraz pokracovat na dalsom riadku -> novy riadok sa nahradi medzerou,
+    // inak by ho parser vyrazov povazoval za koniec vyrazu (retazcove literaly novy riadok obsahovat nemozu)
+    char *copy = malloc(length + 1);
+    if (copy == NULL) {
+        return 99;
+    }
+    for (size_t i = 0; i < length; i++) {
+        copy[i] = text[i] == '\n' ? ' ' : text[i];
+    }
+    copy[length] = '\0';
+
+    FILE *input = fmemopen(copy, length, "r");
+    if (input == NULL) {
+        free(copy);
+        return 99;
+    }
+
+    Scanner scanner;
+    scanner_init(&scanner, input);
+    scanner.line = parser->scanner->token.line; // chybove hlasenia ukazuju na riadok retazca
+
+    String attribute;
+    if (strInit(&attribute) != 0) {
+        fclose(input);
+        free(copy);
+        return 99;
+    }
+
+    Parser inner;
+    int result = parser_init(&inner, &scanner, &attribute) != 0 ? 99 : 0;
+
+    if (result == 0 && inner.error_code != 1) {
+        result = parse_expression(&inner, out);
+        if (result == 0 && !check(&inner, T_EOF)) {
+            result = syntax_error(&inner, "koniec vyrazu v ${}");
+        }
+    }
+
+    if (inner.current_token == T_INTERNAL_ERROR) {
+        result = 99;
+    } else if (inner.error_code == 1) {
+        result = 1;
+    } else if (result != 0 && result != 99) {
+        result = 2;
+    }
+
+    if (result != 0) {
+        node_free(*out);
+        *out = NULL;
+    }
+
+    strFree(&inner.token_attribute);
+    fclose(input);
+    free(copy);
+    return result;
+}
+
+// rozlozi surovy obsah interpolovaneho retazca (z aktualneho tokenu) na strom spajania
+// 0 -> uspech, 1 -> lexikalna chyba, 2 -> syntakticka chyba, 99 -> interna chyba
+static int parse_interpolated(Parser *parser, Node **out) {
+    *out = NULL;
+    const char *raw = parser->token_attribute.str;
+    Node *result = NULL;
+    String literal;
+    int status = 0;
+
+    if (strInit(&literal) != 0) {
+        return 99;
+    }
+
+    size_t i = 0;
+    while (raw[i] != '\0' && status == 0) {
+        if (raw[i] == '\\' && raw[i + 1] != '\0') { // \n, \t, \", ...
+            status = strAddChar(&literal, interpolation_escape(raw[i + 1])) != 0 ? 99 : 0;
+            i += 2;
+        } else if (raw[i] == '$' && raw[i + 1] == '$') { // $$ -> $
+            status = strAddChar(&literal, '$') != 0 ? 99 : 0;
+            i += 2;
+        } else if (raw[i] == '$' && raw[i + 1] == '{') { // ${vyraz}
+            size_t start = i + 2;
+            size_t end = interpolation_expression_end(raw, start);
+            Node *value = NULL;
+
+            status = interpolation_parse_expression(parser, raw + start, end - start, &value);
+            if (status == 0) {
+                interpolation_flush(&literal, &result);
+                result = interpolation_append(result, interpolation_value(value));
+            }
+            i = raw[end] == '}' ? end + 1 : end;
+        } else if (raw[i] == '$') { // $id, platny zaciatok identifikatora overil scanner
+            String name;
+            if (strInit(&name) != 0) {
+                status = 99;
+                break;
+            }
+            i++;
+            while (status == 0 && ((raw[i] >= 'a' && raw[i] <= 'z') || (raw[i] >= 'A' && raw[i] <= 'Z') ||
+                                   (raw[i] >= '0' && raw[i] <= '9') || raw[i] == '_')) {
+                status = strAddChar(&name, raw[i]) != 0 ? 99 : 0;
+                i++;
+            }
+            if (status == 0) {
+                interpolation_flush(&literal, &result);
+                result = interpolation_append(result, interpolation_value(node_new(NODE_IDENTIFIER, name.str)));
+            }
+            strFree(&name);
+        } else {
+            status = strAddChar(&literal, raw[i]) != 0 ? 99 : 0;
+            i++;
+        }
+    }
+
+    if (status == 0) {
+        interpolation_flush(&literal, &result);
+        if (result == NULL) { // s"" -> prazdny retazec
+            result = node_new(NODE_STRING, "");
+        }
+        *out = result;
+    } else {
+        node_free(result);
+        if (status == 1) {
+            parser->error_code = 1; // lexikalna chyba vo vnorenom vyraze -> navratovy kod 1
+        }
+    }
+
+    strFree(&literal);
+    return status;
+}
+
 int parse_expression(Parser *parser, Node **out) { // telo parsera
     PrecedenceStack stack = {0};
     bool expects_operand = true; // kvoli unarnemu minus
@@ -423,6 +638,14 @@ int parse_expression(Parser *parser, Node **out) { // telo parsera
                             break;
                         }
                     }
+                } else if (check(parser, T_INTERP_STRING) || check(parser, T_INTERP_LONG_STRING)) {
+                    int interpolation_result = parse_interpolated(parser, &operand.node); // INTERPOLATEDS
+                    if (interpolation_result != 0) {
+                        result = interpolation_result;
+                        syntax_error_reported = true;
+                        break;
+                    }
+                    consume(parser);
                 } else {
                     operand.node = operand_node(parser); // hodnotu treba zobrat pred consume
                     consume(parser);
