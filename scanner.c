@@ -148,23 +148,21 @@ char *token_to_text(Token token) {
     }
 }
 
-/**
- *
- */
+
+//nastavenie scanneru na zaciatok proste fresh new 
 void scanner_init(Scanner *scanner, FILE *input) {
     *scanner = (Scanner){.input = input, .line = 1, .column = 1, .at_line_start = true, .token_count = 0};
 }
 
-/**
- *
- */
+
+// nacita znak a aktualizuje polohu
 static int scanner_read(Scanner *scanner) {
     int character;
     if (scanner->has_pushback) {
         character = scanner->pushback;
-        scanner->has_pushback = false;
+        scanner->has_pushback = false; //nacita znak a oznaci nacitany za false  
     } else {
-        character = fgetc(scanner->input);
+        character = fgetc(scanner->input); //cita dalsi znak
     }
     scanner->previous_line = scanner->line;
     scanner->previous_column = scanner->column;
@@ -177,9 +175,7 @@ static int scanner_read(Scanner *scanner) {
     return character;
 }
 
-/**
- *
- */
+//ulozi nacitany znak do pushbacku a vrati sa pred neho 
 static void scanner_unread(Scanner *scanner, int character) {
     scanner->pushback = character;
     scanner->has_pushback = true;
@@ -187,9 +183,7 @@ static void scanner_unread(Scanner *scanner, int character) {
     scanner->column = scanner->previous_column;
 }
 
-/**
- *
- */
+//uklada poziciu ako je riadok stlpec medzera atd  okolo tokenu
 static void scanner_token_position(Scanner *scanner) {
     scanner->token = (ScannerTokenInfo){.line = scanner->previous_line,
                                         .column = scanner->previous_column,
@@ -199,9 +193,7 @@ static void scanner_token_position(Scanner *scanner) {
                                         .space_before = scanner->pending_space};
 }
 
-/**
- *
- */
+
 static bool scanner_accept_token(Scanner *scanner) {
     if (!scanner->line_has_token && scanner->leading_tab) {
         scanner->error_type = E_LEADING_TAB;
@@ -213,9 +205,7 @@ static bool scanner_accept_token(Scanner *scanner) {
     return true;
 }
 
-/**
- *
- */
+//dorazili sme na koniec a nastavime atributy
 static void scanner_end_line(Scanner *scanner) {
     scanner->line_has_token = false;
     scanner->indent = 0;
