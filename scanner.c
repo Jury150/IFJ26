@@ -397,6 +397,12 @@ int get_token(Scanner *scanner, String *s) {
     bool nonzero_after_zero = false;
     strClear(s);
 
+    if (scanner->pending_dot) {
+        scanner->token = scanner->dot_token;
+        scanner->pending_dot = false;
+        return T_DOT;
+    }
+
     while (1) {
         a = scanner_read(scanner);
         if (a == EOF && ferror(scanner->input)) {
@@ -529,9 +535,12 @@ int get_token(Scanner *scanner, String *s) {
                     return T_INTERNAL_ERROR;
                 }
             } else if (a == '.') {
-                if (strAddChar(s, a) != 0) {
-                    return T_INTERNAL_ERROR;
-                }
+                scanner->dot_token = (ScannerTokenInfo){.line = scanner->previous_line,
+                                                        .column = scanner->previous_column,
+                                                        .indent = scanner->indent,
+                                                        .starts_line = false,
+                                                        .newline_before = false,
+                                                        .space_before = false};
                 state = DOUBLE_START;
             } else if (a == '_') {
                 if (strAddChar(s, a) != 0) {
@@ -573,10 +582,18 @@ int get_token(Scanner *scanner, String *s) {
         case DOT_START:
         case DOUBLE_START:
             if (a >= '0' && a <= '9') {
+                if (state == DOUBLE_START && strAddChar(s, '.') != 0) {
+                    return T_INTERNAL_ERROR;
+                }
                 if (strAddChar(s, a) != 0) {
                     return T_INTERNAL_ERROR;
                 }
                 state = DOUBLE;
+            } else if (state == DOUBLE_START &&
+                       ((a >= 'a' && a <= 'z') || (a >= 'A' && a <= 'Z') || a == '_')) {
+                scanner_unread(scanner, a);
+                scanner->pending_dot = true;
+                return s->str[0] == '0' ? T_ZERO : T_NUMBER;
             } else if (state == DOT_START) {
                 if (a != EOF) {
                     scanner_unread(scanner, a);

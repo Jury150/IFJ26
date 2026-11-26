@@ -43,6 +43,8 @@ typedef struct {
     bool pending_space;
     bool has_pushback;
     int pushback;
+    bool pending_dot;
+    ScannerTokenInfo dot_token;
     int token_count;
     ScannerTokenInfo token;
     LexerError error_type;
