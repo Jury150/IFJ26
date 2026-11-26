@@ -6,7 +6,7 @@ HEADERS = scanner.h parser.h str_manage.h expressions.h errors.h ast.h semantics
 
 .PHONY: all run test test-semantics test-memory test-parser test-codegen-deep clean
 
-# Accept both `make run file.scala` and `make run PROGRAM=file.scala`.
+
 PROGRAM ?= $(word 2,$(MAKECMDGOALS))
 
 all: $(TARGET)
@@ -21,8 +21,7 @@ run: $(TARGET)
 	fi
 	./run_program.sh "$(PROGRAM)"
 
-# Make treats the source path after `run` as another goal; declare it as a
-# no-op target because the actual work is done by the `run` recipe above.
+
 ifneq ($(filter run,$(MAKECMDGOALS)),)
 RUN_ARG := $(word 2,$(MAKECMDGOALS))
 ifneq ($(strip $(RUN_ARG)),)
