@@ -1,10 +1,16 @@
+/**
+ * @brief Subor pre ukladanie textoveho obsahu tokenu
+ * @authors Tym xplaskj00
+ */
+
+
 #include "str_manage.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-
+// Inicializacia pola znakov
 int strInit(String *s) {
     s->str = malloc(sizeof(char));
     if (s->str == NULL) {
@@ -18,6 +24,7 @@ int strInit(String *s) {
     return 0;
 }
 
+// Pridanie znaku do pola znakov
 int strAddChar(String *s, char c) {
     if (s->length == INT_MAX) {
         return 1;
@@ -36,13 +43,16 @@ int strAddChar(String *s, char c) {
     return 0;
 }
 
+// Porovnanie ulozeneho pola znakov s retazcom
 int strCompare(String *s, char *c) { return strcmp(s->str, c); }
 
+// Vycistenie pola znakov
 void strClear(String *s) {
     s->length = 0;
     s->str[0] = '\0';
 }
 
+// Uvolnienie pola znakov
 void strFree(String *s) {
     free(s->str);
     s->str = NULL;
