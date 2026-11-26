@@ -14,7 +14,7 @@ static void test_types(void) {
     assert(semantic_type_compatible(TYPE_DOUBLE, TYPE_INT));
     assert(!semantic_type_compatible(TYPE_INT, TYPE_DOUBLE));
     assert(!semantic_type_compatible(TYPE_UNKNOWN, TYPE_INT));
-    assert(!semantic_type_compatible(TYPE_BOOL, TYPE_BOOL));
+    assert(semantic_type_compatible(TYPE_BOOL, TYPE_BOOL));
 
     assert(semantic_arithmetic_type(T_PLUS, TYPE_INT, TYPE_DOUBLE, &out) == 0);
     assert(out == TYPE_DOUBLE);
