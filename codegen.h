@@ -1,3 +1,8 @@
+/**
+ * @brief Hlavickovy subor pre generovanie
+ * @authors Tym xplaskj00
+ */
+
 #ifndef CODEGEN_H
 #define CODEGEN_H
 

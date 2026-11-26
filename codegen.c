@@ -1,15 +1,24 @@
+/**
+ * @brief Subor pre generovanie vysledneho kodu
+ * @authors Tym xplaskj00
+ */
+
+
 #include "codegen.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-static unsigned temporary_id;
-static unsigned return_label;
-static DataType current_return_type;
-static const Node *generated_program;
-static int generate_expression(const Node *expression);
-static int generate_print_argument(const Node *arg);
+static unsigned temporary_id; // Pocitadlo na vytvaranie jedinecnych navest
+static unsigned return_label; // Spolocne navestie ukoncenia prave generovanej funkcie
+static DataType current_return_type; // Navratovy typ prave generovanej funkcie
+static const Node *generated_program; // AST celeho programu na vyhladavanie definicii volanych funkcii
+static int generate_expression(const Node *expression); // Vygeneruje vyraz a jeho vysledok ponecha na datovom zasobniku
+static int generate_print_argument(const Node *arg); // Vygeneruje vypis argumentu funkcie 'print'
 
+// Zapise obsah retazca v escape formate IFJcode26
+// Biele, riadiace a ne-ASCII znaky, mriezku a spatne lomitko
+// zapisuje ako spatne lomitko a trojciferne desiatkove cislo
 static void generate_escaped_string(const char *text) {
     for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
         if (*p <= 32 || *p >= 127 || *p == '#' || *p == '\\') {
@@ -20,12 +29,17 @@ static void generate_escaped_string(const char *text) {
     }
 }
 
+// Vygeneruje instrukciu WRITE na vypis retazcovej konstanty
+// Koniec riadka ukoncuje instrukciu, nepridava sa do retazca
 static void generate_string(const char *text) {
     fputs("WRITE string@", stdout);
     generate_escaped_string(text);
     putchar('\n');
 }
 
+// Vygeneruje instrukciu PUSHS na vlozenie retazcovej konstanty na datovy zasobnik
+// Vracia 0 pri uspechu
+// 99 pri chybe zapisu
 static int generate_push_string(const char *text) {
     fputs("PUSHS string@", stdout);
     generate_escaped_string(text);
@@ -33,12 +47,19 @@ static int generate_push_string(const char *text) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Overi ze uzol predstavuje volanie zadanej funkcie
+// a obsahuje uzol ARGS s ocakavanym poctom argumentov
+// Nekontroluje datove typy argumentov
 static bool call_has_arguments(const Node *call, const char *name, size_t count) {
     return call != NULL && call->type == NODE_FUNCALL && call->value != NULL && strcmp(call->value, name) == 0 &&
            call->count == 1 && call->children[0] != NULL && call->children[0]->type == NODE_ARGS &&
            call->children[0]->count == count;
 }
 
+// Vyhlada definiciu pouzivatelskej funkcie podla mena
+// medzi priamymi potomkami uzla PROGRAM
+// Vracia ukazovatel do existujuceho AST
+// Pri nenajdeni NULL
 static const Node *find_function(const char *name) {
     if (generated_program == NULL || name == NULL) {
         return NULL;
@@ -56,11 +77,17 @@ static const Node *find_function(const char *name) {
     return NULL;
 }
 
+// Vygeneruje volanie pouzivatelskej funkcie
+// Argumenty vyhodnoti zlava doprava a ulozi ich na datovy zasobnik
+// Volana funkcia prevezme argumenty a ponecha na zasobniku vysledok
+// Vracia 0 pri uspechu
+// 99 pri chybe struktury alebo zapisu
 static int generate_user_call(const Node *call) {
     if (call == NULL) {
         return 99;
     }
 
+    // Vyhladanie definicie a overenie struktury volania
     const Node *function = find_function(call->value);
 
     if (function == NULL || function->count != 3) {
@@ -80,6 +107,8 @@ static int generate_user_call(const Node *call) {
 
     const Node *args = call->children[0];
 
+    // Kazdy argument ponecha svoju hodnotu na zasobniku
+    // Posledny argument bude navrchu a funkcia ho prevezme ako prvy
     for (size_t i = 0; i < args->count; i++) {
         int result = generate_expression(args->children[i]);
 
@@ -88,11 +117,15 @@ static int generate_user_call(const Node *call) {
         }
     }
 
+    // Skok na vstupne navestie funkcie s ulozenim navratovej adresy
     printf("CALL $fn_%s\n", function->value);
 
     return ferror(stdout) ? 99 : 0;
 }
 
+// Vygeneruje zistenie ASCII kodu znaku na zadanom indexe
+// Pri indexe mimo rozsahu ponecha vysledok '-1'
+// Vysledok vlozi na datovy zasobnik
 static int generate_ord(const Node *call) {
     if (!call_has_arguments(call, "ord", 2))
         return 99;
@@ -108,13 +141,14 @@ static int generate_ord(const Node *call) {
     unsigned valid = 5;
     unsigned label = ++temporary_id;
 
+    // Prevzatie indexu a retazca zo zasobnika -> prevoleny vysledok je '-1'
     printf("POPS LF@tmp%u\n", index);
     printf("POPS LF@tmp%u\n", string);
     printf("MOVE LF@tmp%u int@-1\n", result);
     printf("STRLEN LF@tmp%u LF@tmp%u\n", length, string);
     printf("LT LF@tmp%u LF@tmp%u int@0\n", valid, index);
     printf("JUMPIFEQ $ord_end_%u LF@tmp%u bool@true\n", label, valid);
-    printf("LT LF@tmp%u LF@tmp%u LF@tmp%u\n", valid, index, length);
+    printf("LT LF@tmp%u LF@tmp%u LF@tmp%u\n", valid, index, length); // Overenie 0 <= index < dlzka -> platny index sa spracuje cez STRI2INT
     printf("JUMPIFNEQ $ord_end_%u LF@tmp%u bool@true\n", label, valid);
     printf("STRI2INT LF@tmp%u LF@tmp%u LF@tmp%u\n", result, string, index);
     printf("LABEL $ord_end_%u\n", label);
@@ -122,6 +156,9 @@ static int generate_ord(const Node *call) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Vygeneruje prevod ASCII kodu na jednoznakovy retazec
+// INT2CHARS nahradi argument na zasobniku vyslednym retazcom
+// Hodnotu mimo rozsahu odmietne interpret chybou '58'
 static int generate_chr(const Node *call) {
     if (!call_has_arguments(call, "chr", 1))
         return 99;
@@ -136,6 +173,8 @@ static int generate_chr(const Node *call) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Generuje 'strLength', 'toInt'
+// Spracuje jeden argument a vysledok necha na datovom zasobniku
 static int generate_unary_builtin(const Node *call) {
     if (call == NULL || call->value == NULL) {
         return 99;
@@ -183,6 +222,10 @@ static int generate_unary_builtin(const Node *call) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Vygeneruje podretazec z intervalu [start, end)
+// Overi nezaporne indexy ich poradie a hranice retazca
+// Neplatny rozsah ukonci vykonavanie cieloveho programu kodom '40'
+// Platny podretazec zostavi po znakoch a vlozi na zasobnik
 static int generate_substr(const Node *call) {
     if (!call_has_arguments(call, "subStr", 3)) {
         return 99;
@@ -198,6 +241,7 @@ static int generate_substr(const Node *call) {
         }
     }
 
+    // tmp1 = retazec, tmp2 = start, tmp3 = end
     unsigned label = ++temporary_id;
     fputs("POPS LF@tmp3\n"
           "POPS LF@tmp2\n"
@@ -245,6 +289,11 @@ static int generate_substr(const Node *call) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Vygeneruje prevod hodnoty na retazec podla typu doplneneho semantikou
+// 'Int' a 'Double' prevedie konverznymi instrukciami
+// 'String' a 'Unit' necha bez zmeny
+// 'Boolean' prevedie vetvenim na retazec 'true' alebo 'false'
+// Vysledny retazec zostava na datovom zasobniku
 static int generate_to_str(const Node *call) {
     if (!call_has_arguments(call, "toStr", 1)) {
         return 99;
@@ -318,6 +367,11 @@ static int generate_logical(const Node *expression) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Rekurzivne generuje kod vyrazu podla druhu uzla AST
+// Pri uspesnom vykonani cieloveho kodu zostane vysledok na zasobniku
+// Typy a potrebne konverzie su pripravene semantickou analyzou
+// 0 -> uspech
+// 99 -> chyba / nepodporovany uzol
 static int generate_expression(const Node *expression) {
     if (expression == NULL)
         return 99;
@@ -326,7 +380,7 @@ static int generate_expression(const Node *expression) {
     case NODE_INT:
         printf("PUSHS int@%s\n", expression->value);
         return 0;
-    case NODE_DOUBLE: {
+    case NODE_DOUBLE: { // Desatinnu lexemu prevedieme na hodnotu a zapiseme vo formate '%a'
         char *end = NULL;
         double value = strtod(expression->value, &end);
         if (end == expression->value || *end != '\0')
@@ -347,9 +401,10 @@ static int generate_expression(const Node *expression) {
             return 99;
         fputs("NOTS\n", stdout);
         return 0;
-    case NODE_IDENTIFIER:
+    case NODE_IDENTIFIER: // Premennu adresujeme cez 'var_id' pre rozlisenie rovnakych mien v rovnakych rozsahoch
         printf("PUSHS LF@v%u\n", expression->var_id);
         return 0;
+    // Vstavane funkcie maju vlastne generovanie
     case NODE_FUNCALL: {
         if (expression->value != NULL && strcmp(expression->value, "print") == 0) {
             if (!call_has_arguments(expression, "print", 1)) {
@@ -405,12 +460,12 @@ static int generate_expression(const Node *expression) {
         }
         unsigned label = ++temporary_id;
 
-        printf("READ LF@tmp1 %s\n", target_type);
+        printf("READ LF@tmp1 %s\n", target_type); // Nacitanie hodnoty
 
         fputs("TYPE LF@tmp2 LF@tmp1\n", stdout);
         printf("JUMPIFNEQ $read_done_%u LF@tmp2 string@nil\n", label);
 
-        if (strcmp(target_type, "int") == 0) {
+        if (strcmp(target_type, "int") == 0) { // Hodnotu mimo rozsahu 32-bit 'Int' nahradime 0
             fputs("MOVE LF@tmp1 int@0\n", stdout);
         } else if (strcmp(target_type, "float") == 0) {
             fputs("MOVE LF@tmp1 float@0x0p+0\n", stdout);
@@ -441,14 +496,14 @@ static int generate_expression(const Node *expression) {
 
         return ferror(stdout) ? 99 : 0;
     }
-    case NODE_INT2FLOAT:
+    case NODE_INT2FLOAT: // Konverzia vyznacena v AST semantikou
         if (expression->count != 1)
             return 99;
         if (generate_expression(expression->children[0]) != 0)
             return 99;
         fputs("INT2FLOATS\n", stdout);
         return 0;
-    case NODE_UNARY_MINUS:
+    case NODE_UNARY_MINUS: // 'Double' neg nasobenim -1.0 a 'Int' neg odcitanim hodnoty od nuly
         if (expression->count != 1)
             return 99;
         if (expression->data_type == TYPE_DOUBLE) {
@@ -464,7 +519,7 @@ static int generate_expression(const Node *expression) {
             fputs("SUBS\n", stdout);
         }
         return 0;
-    case NODE_BINOP: {
+    case NODE_BINOP: { // Spracovanie operatorov + operandov
         if (expression->count != 2 || expression->value == NULL)
             return 99;
         if (strcmp(expression->value, "&&") == 0 || strcmp(expression->value, "||") == 0)
@@ -513,6 +568,10 @@ static int generate_expression(const Node *expression) {
     }
 }
 
+// Vygeneruje vypis argumentu bez pridania noveho riadku
+// Konstanty a premenne vypisuje priamo instrukciou 'WRITE'
+// Ostatne vyrazy najprv vyhodnoti a ich vysledok odoberie zo zasobnika
+// do pomocnej premennej a vypise
 static int generate_print_argument(const Node *arg) {
     if (arg == NULL)
         return 99;
@@ -551,10 +610,15 @@ static int generate_print_argument(const Node *arg) {
     }
 }
 
+// Generuje prikaz alebo blok prikazov 
+// Nepouzite vysledky vyrazov a volani odstranuje zo zasobnika
+// 'return' ponecha potrebnu navratovu hodnotu a skoci na koniec funkcie
 static int generate_statement(const Node *statement) {
     if (statement == NULL)
         return 99;
 
+    // Vyhodnotenie navratovej hodnoty a skok na spolocny koniec funkcie
+    // Pri navratovom type 'Unit' sa hodnota vyrazu zahodi
     if (statement->type == NODE_RETURN) {
         if (statement->count > 1) {
             return 99;
@@ -578,6 +642,7 @@ static int generate_statement(const Node *statement) {
         return 0;
     }
 
+    // Prikazy bloku generujeme v poradi ich zapisu
     if (statement->type == NODE_BLOCK) {
         for (size_t i = 0; i < statement->count; i++) {
             int result = generate_statement(statement->children[i]);
@@ -589,6 +654,8 @@ static int generate_statement(const Node *statement) {
         return 0;
     }
 
+    // Podmienka sa vykona pred kazdou iteraciou
+    // 'False' preskoci na telo
     if (statement->type == NODE_WHILE) {
         if (statement->count != 2 || statement->children[0] == NULL || statement->children[1] == NULL ||
             statement->children[1]->type != NODE_BLOCK) {
@@ -617,6 +684,7 @@ static int generate_statement(const Node *statement) {
         return 0;
     }
 
+    // Podmienka vyberie jednu vetvu
     if (statement->type == NODE_IF) {
         if (statement->count != 3 || statement->children[0] == NULL || statement->children[1] == NULL ||
             statement->children[2] == NULL || statement->children[1]->type != NODE_BLOCK ||
@@ -651,6 +719,7 @@ static int generate_statement(const Node *statement) {
         return 0;
     }
 
+    // Inicializacia uz deklarovanej premennej
     if (statement->type == NODE_VAR || statement->type == NODE_VAL) {
         if (statement->count != 2 || statement->children[1] == NULL)
             return 99;
@@ -659,6 +728,7 @@ static int generate_statement(const Node *statement) {
         printf("POPS LF@v%u\n", statement->var_id);
         return 0;
     }
+    // Vypocet novej hodnoty a jej ulozenie do cielovej premennej
     if (statement->type == NODE_ASSIGN) {
         if (statement->count != 1 || statement->children[0] == NULL)
             return 99;
@@ -668,6 +738,7 @@ static int generate_statement(const Node *statement) {
         return 0;
     }
 
+    // Samostatny vyraz a jeho nepouzity vysledok zahodime
     switch (statement->type) {
     case NODE_INT:
     case NODE_DOUBLE:
@@ -732,6 +803,10 @@ static int generate_statement(const Node *statement) {
     return 0;
 }
 
+// Prejde podstrom tela a vygeneruje 'DEFVAR' pre kazdu lokalnu deklaraciu
+// Zahrna aj premenne vnorenych blokov
+// Deklaracie sa vykonaju raz pri vytvoreni ramca
+// Inicializacie az na mieste pouzitia
 static int generate_variable_declaration(const Node *node) {
     if (node == NULL) {
         return 99;
@@ -756,6 +831,10 @@ static int generate_variable_declaration(const Node *node) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Vygeneruje vytvorenie a aktivovanie lokalneho ramca
+// Deklaruje pomocne premenne a prevezme parametre zo zasobniku odzadu
+// Nakoniec deklaruje lokalne premenne celeho tela
+// 'params == NULL' -> ramec hlavnej funkcie bez parametru
 static int generate_frame(const Node *params, const Node *body) {
     if (body == NULL) {
         return 99;
@@ -789,6 +868,10 @@ static int generate_frame(const Node *params, const Node *body) {
     return generate_variable_declaration(body);
 }
 
+// Generuje telo funkcie s ohladom na vyslednu hodnotu
+// V bloku spracuje predchadzajuce prikazy bez zachovania ich vysledkov
+// Posledny vyraz 'neunitovej' funkcie ponecha na zasobniku ako navratovu hodnotu
+// Pri funkcii 'Unit' spracuje aj posledny prikaz bez zachovania jeho vysledku
 static int generate_function_body(const Node *body) {
     if (body == NULL) {
         return 99;
@@ -828,6 +911,10 @@ static int generate_function_body(const Node *body) {
     }
 }
 
+// Generuje definiciu pouzivatelskej funkcie
+// Nastavi navratovy typ a spolocne navestie pre prikazy 'return'
+// Pri 'Unit' vlozi navratovu hodnotu '()' inak ju pripravilo telo funkcie
+// Na konci obnovi ramec volajuceho a vykona 'return'
 static int generate_function(const Node *function) {
     if (function == NULL || function->type != NODE_FUNDEF || function->value == NULL || function->count != 3 ||
         function->data_type == TYPE_UNKNOWN) {
@@ -870,6 +957,11 @@ static int generate_function(const Node *function) {
     return ferror(stdout) ? 99 : 0;
 }
 
+// Vstupny bod generovania programu z AST
+// Zapise hlavicku IFJcode26 a kod hlavnej funkcie
+// Za ukoncenim hlavneho programu vygeneruje definicie ostatnych funkcii
+// 0 -> uspech
+// chyba -> nenulovy navratovy kod
 int generate_code(const Node *program) {
     if (program == NULL || program->type != NODE_PROGRAM)
         return 99;

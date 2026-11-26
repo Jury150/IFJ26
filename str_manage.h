@@ -1,3 +1,7 @@
+/**
+ * @brief Hlavickovy subor pre ukladanie textoveho obsahu tokenu
+ * @authors Tym xplaskj00
+ */
 
 #ifndef STR_MANAGE_H
 #define STR_MANAGE_H
